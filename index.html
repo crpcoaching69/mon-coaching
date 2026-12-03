@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mon coaching">
+<meta name="theme-color" content="#1F3864">
+<meta name="referrer" content="no-referrer">
+<title>Mon coaching</title>
+<!-- Appli de suivi du coaching. Aucune donnée personnelle dans ce fichier : le programme arrive par la partie « # »
+     du lien personnel (jamais envoyée au serveur) et les saisies restent sur le téléphone jusqu'à « Envoyer ». -->
+<style>
+:root { --bleu:#1F3864; --bleu2:#2E5597; --orange:#C65911; --fond:#F3F5F9; --carte:#fff; --gris:#6B7280; --ligne:#E2E6EE;
+        --vert:#1E7B4A; --rouge:#B42318; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { margin:0; background:var(--fond); color:#1B1F2A; font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; }
+header { background:var(--bleu); color:#fff; padding:calc(14px + env(safe-area-inset-top)) 16px 14px; position:sticky; top:0; z-index:5; }
+header h1 { margin:0; font-size:20px; }
+header .sous { font-size:13px; opacity:.8; }
+header button.retour { background:none; border:0; color:#fff; font-size:16px; padding:0 0 6px; }
+main { padding:12px 12px calc(90px + env(safe-area-inset-bottom)); max-width:640px; margin:0 auto; }
+nav { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:1px solid var(--ligne); display:flex;
+      padding-bottom:env(safe-area-inset-bottom); z-index:5; }
+nav button { flex:1; border:0; background:none; padding:10px 0 12px; font-size:13px; color:var(--gris); }
+nav button b { display:block; font-size:22px; line-height:1.1; }
+nav button.actif { color:var(--bleu2); font-weight:600; }
+nav .pastille { background:var(--orange); color:#fff; border-radius:9px; font-size:11px; padding:0 6px; margin-left:3px; }
+.carte { background:var(--carte); border-radius:14px; padding:14px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+.seance { display:flex; gap:14px; align-items:center; width:100%; border:0; text-align:left; font:inherit; color:inherit; }
+.lettre { flex:none; width:48px; height:48px; border-radius:12px; background:var(--bleu2); color:#fff; font-size:22px;
+          font-weight:700; display:flex; align-items:center; justify-content:center; }
+.seance .nom { font-weight:600; font-size:17px; }
+.petit { font-size:13px; color:var(--gris); }
+h2 { font-size:15px; color:var(--bleu); margin:18px 4px 8px; text-transform:uppercase; letter-spacing:.03em; }
+.exo h3 { margin:0; font-size:17px; }
+.prevu { margin:6px 0 2px; font-weight:600; color:var(--bleu2); }
+.consigne { font-size:14px; color:#374151; background:#FFF6E5; border-radius:8px; padding:6px 9px; margin:6px 0; }
+.derniere { font-size:13px; color:var(--gris); margin:4px 0 8px; }
+.serie { display:flex; align-items:center; gap:8px; margin:6px 0; }
+.serie .num { width:28px; font-weight:700; color:var(--gris); }
+.serie .cote { width:16px; font-size:13px; color:var(--gris); }
+.champ { display:flex; align-items:center; gap:4px; }
+.champ span { font-size:13px; color:var(--gris); }
+input, select, textarea { font:inherit; font-size:16px; border:1px solid #CBD2DE; border-radius:9px; padding:9px 10px; background:#fff; color:inherit; }
+input.n { width:76px; text-align:center; }
+input.rempli { border-color:var(--vert); background:#F1FAF4; }
+textarea { width:100%; min-height:60px; }
+label.l { display:block; font-size:14px; color:#374151; margin:10px 0 4px; }
+.ligne { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+button.b { font:inherit; border:0; border-radius:10px; padding:11px 16px; background:var(--bleu2); color:#fff; font-weight:600; }
+button.b2 { font:inherit; font-size:14px; border:1px solid var(--bleu2); border-radius:9px; padding:7px 11px; background:#fff; color:var(--bleu2); }
+button.grand { width:100%; padding:15px; font-size:17px; margin-top:8px; }
+button.vert { background:var(--vert); }
+button.lien { border:0; background:none; color:var(--bleu2); text-decoration:underline; font:inherit; padding:4px 0; }
+.choix { display:flex; flex-wrap:wrap; gap:6px; }
+.choix button { font:inherit; font-size:15px; border:1px solid #CBD2DE; border-radius:9px; padding:8px 12px; background:#fff; min-width:44px; }
+.choix button.on { background:var(--bleu2); color:#fff; border-color:var(--bleu2); }
+details summary { color:var(--bleu2); font-size:14px; padding:6px 0; }
+.toast { position:fixed; left:12px; right:12px; bottom:calc(84px + env(safe-area-inset-bottom)); background:#1B1F2A; color:#fff;
+         padding:12px 14px; border-radius:12px; z-index:9; font-size:15px; }
+.vide { text-align:center; color:var(--gris); padding:30px 10px; }
+.histo { display:flex; justify-content:space-between; gap:8px; padding:8px 0; border-top:1px solid var(--ligne); }
+.histo:first-child { border-top:0; }
+.ok { color:var(--vert); } .attente { color:var(--orange); }
+a { color:var(--bleu2); }
+.jauge { margin:6px 0 10px; font-size:15px; }
+.barre { height:8px; background:var(--ligne); border-radius:4px; overflow:hidden; margin-top:4px; }
+.barre div { height:100%; background:var(--vert); }
+.repas-vide { padding:10px 14px; }
+.prevu-repas { background:#F6F8FC; border-radius:8px; padding:6px 9px; margin-top:6px; }
+.resultats { display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+.resultat { text-align:left; font:inherit; border:1px solid var(--ligne); background:#fff; border-radius:8px; padding:9px 10px; }
+.ajout { margin-top:8px; padding-top:8px; border-top:1px solid var(--ligne); }
+</style>
+</head>
+<body>
+<header id="haut"></header>
+<main id="page"></main>
+<nav id="menu"></nav>
+<script src="aliments.js"></script>
+<script>
+"use strict";
+// ------------------------------------------------------------------ outils
+const $ = (s) => document.querySelector(s);
+function h(tag, attrs, ...enfants) {            // crée un élément ; le texte passe TOUJOURS par textContent
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "classe") el.className = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const e of enfants.flat()) if (e !== null && e !== undefined && e !== false)
+    el.append(e instanceof Node ? e : document.createTextNode(String(e)));
+  return el;
+}
+const aujourdhui = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const dateFr = (iso) => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
+const nombre = (v) => { if (v === null || v === undefined) return null; const x = parseFloat(String(v).replace(",", ".").replace(/[^\d.\-]/g, "")); return isNaN(x) ? null : x; };
+const fr = (x) => x === null || x === undefined || x === "" ? "" : String(x).replace(".", ",");
+const nombres = (t) => (String(t || "").replace(/(\d),(\d)/g, "$1.$2").match(/\d+(\.\d+)?/g) || []).map(Number);
+const remplir = (el, ...x) => el.replaceChildren(...x.flat(3).filter((e) => e !== null && e !== undefined && e !== false));
+function toast(msg) { const t = h("div", { classe: "toast" }, msg); document.body.append(t); setTimeout(() => t.remove(), 3500); }
+
+// ------------------------------------------------------------------ données (téléphone uniquement)
+let P = null;           // programme reçu par le lien
+let E = null;           // saisies : { series:{}, seances:{}, poids:{}, brouillons:{}, dernierEnvoi }
+const cle = () => "coaching:" + P.id;
+function sauver() { localStorage.setItem(cle(), JSON.stringify(E)); }
+function charger() {
+  try { E = JSON.parse(localStorage.getItem(cle()) || "null"); } catch (e) { E = null; }
+  E = Object.assign({ series: {}, seances: {}, poids: {}, jours: {}, aliments: {}, brouillons: {}, dernierEnvoi: null }, E || {});
+}
+
+async function lireLien(code) {
+  const b64 = code.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((code.length + 3) % 4);
+  const octets = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const flux = new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(flux).text());
+}
+
+async function demarrer() {
+  const code = location.hash.slice(1);
+  if (code) {
+    try {
+      const recu = await lireLien(code);
+      const ancien = JSON.parse(localStorage.getItem("coaching:programme:" + recu.id) || "null");
+      if (!ancien || recu.date >= ancien.date) localStorage.setItem("coaching:programme:" + recu.id, JSON.stringify(recu));
+      localStorage.setItem("coaching:actuel", recu.id);
+    } catch (e) {
+      afficherErreur("Ce lien est incomplet ou abîmé. Demandez à votre coach de vous le renvoyer, puis ouvrez-le en entier.");
+      return;
+    }
+  }
+  const id = localStorage.getItem("coaching:actuel");
+  P = id ? JSON.parse(localStorage.getItem("coaching:programme:" + id) || "null") : null;
+  if (!P) { afficherErreur("Ouvrez le lien personnel envoyé par votre coach pour afficher votre programme."); return; }
+  charger();
+  allerA("seances");
+}
+function afficherErreur(msg) {
+  remplir($("#haut"), h("h1", {}, "Mon coaching"));
+  remplir($("#page"), h("div", { classe: "carte vide" }, msg));
+}
+
+// ------------------------------------------------------------------ navigation
+let onglet = "seances";
+function aEnvoyer() {
+  const n = (o) => Object.values(o).filter((x) => !x.env).length;
+  return { series: n(E.series), seances: n(E.seances), poids: n(E.poids), jours: n(E.jours), aliments: n(E.aliments) };
+}
+function menu() {
+  const a = aEnvoyer();
+  const joursAliments = new Set(Object.values(E.aliments).filter((x) => !x.env).map((x) => x.date));
+  for (const j of Object.values(E.jours)) if (!j.env) joursAliments.add(j.date);
+  const total = a.seances + a.poids + (a.seances ? 0 : a.series) + joursAliments.size;
+  const bouton = (id, icone, texte, pastille) => h("button", { classe: onglet === id ? "actif" : "", onclick: () => allerA(id) },
+    h("b", {}, icone), texte, pastille ? h("span", { classe: "pastille" }, pastille) : null);
+  remplir($("#menu"), bouton("seances", "🏋️", "Séances"), bouton("diete", "🍽️", "Diète"), bouton("poids", "⚖️", "Poids"),
+    bouton("envoyer", "📤", "Envoyer", total || null));
+}
+function entete(titre, sous, retour) {
+  remplir($("#haut"), retour ? h("button", { classe: "retour", onclick: retour }, "‹ Retour") : null,
+    h("h1", {}, titre), sous ? h("div", { classe: "sous" }, sous) : null);
+}
+function allerA(id) {
+  onglet = id; window.scrollTo(0, 0);
+  ({ seances: pageSeances, diete: () => pageDiete(), poids: pagePoids, envoyer: pageEnvoyer })[id]();
+  menu();
+}
+
+// ------------------------------------------------------------------ liste des séances
+function pageSeances() {
+  entete("Bonjour " + P.pre, "Programme du " + dateFr(P.date) + (P.coach ? " · coach : " + P.coach : ""));
+  const cartes = P.s.map((s) => h("button", { classe: "carte seance", onclick: () => pageSeance(s.l) },
+    h("div", { classe: "lettre" }, s.l),
+    h("div", {}, h("div", { classe: "nom" }, s.nom || "Séance " + s.l),
+      h("div", { classe: "petit" }, [s.j, s.ex.length + " exercice" + (s.ex.length > 1 ? "s" : "")].filter(Boolean).join(" · ")),
+      E.brouillons[s.l] ? h("div", { classe: "petit attente" }, "Séance en cours, pas encore enregistrée") : null)));
+  const faites = Object.values(E.seances).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+  const histo = faites.length ? h("div", { classe: "carte" }, faites.map((x) => h("div", { classe: "histo" },
+    h("button", { classe: "lien", onclick: () => pageSeance(x.seance, x.date) }, dateFr(x.date) + " · séance " + x.seance),
+    h("span", { classe: x.env ? "petit ok" : "petit attente" }, x.env ? "envoyée ✓" : "à envoyer")))) : null;
+  remplir($("#page"), h("h2", {}, "Mes séances"), cartes,
+    histo ? h("h2", {}, "Dernières séances notées") : null, histo);
+}
+
+// ------------------------------------------------------------------ une séance
+const infoSeance = (l) => P.s.find((s) => s.l === l);
+function nbSeries(ex) { const n = nombres(ex.f); return n.length ? Math.max(1, Math.min(10, Math.max(...n))) : 3; }
+function chargePrevue(ex, i) {           // « 140/140/110 » → une charge par série ; « 6 (7,5 si possible) » → 6
+  const parts = String(ex.c || "").split("/");
+  const n = nombres(parts[Math.min(i, parts.length - 1)]);
+  return n.length ? n[0] : null;
+}
+function repsPrevues(ex, i) { const parts = String(ex.r || "").split("/"); const n = nombres(parts[Math.min(i, parts.length - 1)]); return n.length ? Math.max(...n) : null; }
+function textePrevu(ex) {
+  const p = [];
+  if (ex.f || ex.r) p.push([ex.f, ex.r].filter(Boolean).join(" × ") + (ex.r && /^\s*[\d\-–\/ à]+\s*$/.test(ex.r) ? " rép" : ""));
+  if (ex.c) p.push(ex.c + (/^[\d.,\/ ]+$/.test(ex.c) ? " kg" : ""));
+  if (ex.i) p.push("RPE " + ex.i);
+  return p.join(" · ");
+}
+
+function derniereFois(exo, avant) {     // saisies du téléphone plus récentes que le fichier du coach, sinon le fichier
+  const locales = Object.values(E.series).filter((x) => x.exo === exo && x.date < avant);
+  if (locales.length) {
+    const d = locales.map((x) => x.date).sort().pop();
+    const txt = locales.filter((x) => x.date === d).sort((a, b) => a.n - b.n).map((x) =>
+      x.cD !== null || x.rD !== null ? "G " + fr(x.cG) + "×" + fr(x.rG) + " / D " + fr(x.cD) + "×" + fr(x.rD)
+        : x.cG !== null ? fr(x.cG) + "×" + fr(x.rG) : fr(x.rG) + " rép").join(" · ");
+    const dFr = d.slice(8, 10) + "/" + d.slice(5, 7);
+    const ex = (P.der || {})[exo];
+    if (!ex || d.slice(0, 10) >= P.date) return [dFr, txt];
+  }
+  return (P.der || {})[exo];
+}
+
+// brouillon : { date, v: { "i-n": {cG,rG,cD,rD} }, d: { i: {rpe,douleur,ou,com} }, nb: { i: n }, r: {complete,duree,rpe,energie,com} }
+function brouillonDepuisSaisies(l, date) {
+  const b = { date, v: {}, d: {}, nb: {}, r: {} };
+  const s = infoSeance(l);
+  s.ex.forEach((ex, i) => {
+    for (const x of Object.values(E.series)) if (x.date === date && x.seance === l && x.exo === ex.e) {
+      b.v[i + "-" + x.n] = { cG: fr(x.cG), rG: fr(x.rG), cD: fr(x.cD), rD: fr(x.rD) };
+      b.nb[i] = Math.max(b.nb[i] || 0, x.n);
+      if (x.rpe || x.douleur || x.ou || x.com) b.d[i] = { rpe: x.rpe || "", douleur: x.douleur || "", ou: x.ou || "", com: x.com || "" };
+    }
+  });
+  const r = E.seances[date + "|" + l];
+  if (r) b.r = { complete: r.complete || "", duree: fr(r.duree), rpe: r.rpe || "", energie: r.energie || "", com: r.com || "" };
+  return b;
+}
+
+function pageSeance(l, date) {
+  const s = infoSeance(l);
+  if (!s) { toast("Cette séance n'est plus dans votre programme."); return; }
+  let b = !date && E.brouillons[l] ? E.brouillons[l] : brouillonDepuisSaisies(l, date || aujourdhui());
+  const garder = () => { E.brouillons[l] = b; sauver(); };
+  window.scrollTo(0, 0);
+  entete("Séance " + s.l + (s.nom ? " · " + s.nom : ""), s.j, () => allerA("seances"));
+
+  const champDate = h("input", { type: "date", value: b.date, max: aujourdhui(), onchange: (e) => {
+    const vide = !Object.values(b.v).some((x) => Object.values(x).some(Boolean));
+    b.date = e.target.value || aujourdhui();
+    if (vide) { b = brouillonDepuisSaisies(l, b.date); dessiner(); }
+    garder();
+  } });
+
+  function champ(i, n, k, unite) {
+    const cleV = i + "-" + n;
+    const val = (b.v[cleV] || {})[k] || "";
+    return h("label", { classe: "champ" }, h("input", { classe: "n" + (val ? " rempli" : ""), type: "text", inputmode: "decimal",
+      value: val, placeholder: "–", "aria-label": unite + " série " + n, oninput: (e) => {
+        b.v[cleV] = Object.assign(b.v[cleV] || {}, { [k]: e.target.value.trim() });
+        e.target.classList.toggle("rempli", !!e.target.value.trim()); garder();
+      } }), h("span", {}, unite));
+  }
+
+  function carteExo(ex, i) {
+    const uni = (ex.u || "").toLowerCase() === "oui";
+    const nb = Math.max(b.nb[i] || 0, nbSeries(ex));
+    const lignes = [];
+    for (let n = 1; n <= nb; n++) {
+      if (uni) {
+        lignes.push(h("div", { classe: "serie" }, h("span", { classe: "num" }, "S" + n), h("span", { classe: "cote" }, "G"), champ(i, n, "cG", "kg"), champ(i, n, "rG", "rép")));
+        lignes.push(h("div", { classe: "serie" }, h("span", { classe: "num" }), h("span", { classe: "cote" }, "D"), champ(i, n, "cD", "kg"), champ(i, n, "rD", "rép")));
+      } else {
+        lignes.push(h("div", { classe: "serie" }, h("span", { classe: "num" }, "S" + n), champ(i, n, "cG", "kg"), champ(i, n, "rG", "rép")));
+      }
+    }
+    const det = b.d[i] || {};
+    const majDet = (k, v) => { b.d[i] = Object.assign(b.d[i] || {}, { [k]: v }); garder(); };
+    const der = derniereFois(ex.e, b.date);
+    return h("div", { classe: "carte exo" },
+      h("h3", {}, (i + 1) + ". " + ex.e), ex.g ? h("div", { classe: "petit" }, ex.g + (uni ? " · un côté à la fois" : "")) : null,
+      textePrevu(ex) ? h("div", { classe: "prevu" }, "Prévu : " + textePrevu(ex)) : null,
+      (ex.p || ex.t) ? h("div", { classe: "petit" }, [ex.p ? "Repos " + ex.p : "", ex.t ? "Tempo " + ex.t : ""].filter(Boolean).join(" · ")) : null,
+      ex.k ? h("div", { classe: "consigne" }, ex.k) : null,
+      ex.v ? h("a", { href: ex.v, target: "_blank", rel: "noopener noreferrer", classe: "petit" }, "▶ Voir la vidéo") : null,
+      der ? h("div", { classe: "derniere" }, "Dernière fois (" + der[0] + ") : " + der[1]) : null,
+      lignes,
+      h("div", { classe: "ligne" },
+        h("button", { classe: "b2", onclick: () => {
+          for (let n = 1; n <= nb; n++) {
+            const v = b.v[i + "-" + n] = b.v[i + "-" + n] || {};
+            const c = chargePrevue(ex, n - 1), r = repsPrevues(ex, n - 1);
+            for (const [kc, kr] of uni ? [["cG", "rG"], ["cD", "rD"]] : [["cG", "rG"]]) {
+              if (!v[kc] && c !== null) v[kc] = fr(c);
+              if (!v[kr] && r !== null) v[kr] = fr(r);
+            }
+          }
+          garder(); dessiner(i);
+        } }, "✓ Comme prévu"),
+        h("button", { classe: "b2", onclick: () => { b.nb[i] = nb + 1; garder(); dessiner(i); } }, "+ série")),
+      h("details", { open: det.rpe || det.douleur || det.com ? true : null }, h("summary", {}, "Effort, douleur, commentaire"),
+        h("label", { classe: "l" }, "Effort ressenti (RPE 1 à 10)"),
+        choix(["6", "7", "8", "9", "10"], det.rpe, (v) => majDet("rpe", v)),
+        h("label", { classe: "l" }, "Douleur"),
+        choix(["Aucune", "Légère", "Moyenne", "Forte"], det.douleur, (v) => majDet("douleur", v)),
+        h("label", { classe: "l" }, "Où ?"),
+        h("input", { type: "text", value: det.ou || "", style: "width:100%", oninput: (e) => majDet("ou", e.target.value) }),
+        h("label", { classe: "l" }, "Commentaire"),
+        h("textarea", { oninput: (e) => majDet("com", e.target.value) }, det.com || "")));
+  }
+
+  function dessiner(garderExo) {
+    const y = window.scrollY;
+    const r = b.r;
+    const majR = (k, v) => { r[k] = v; garder(); };
+    remplir($("#page"), 
+      h("div", { classe: "carte ligne" }, h("span", {}, "Date de la séance"), champDate),
+      s.ex.map(carteExo),
+      h("h2", {}, "Fin de séance"),
+      h("div", { classe: "carte" },
+        h("label", { classe: "l" }, "Séance faite en entier ?"), choix(["Oui", "Partiellement", "Non"], r.complete, (v) => majR("complete", v)),
+        h("label", { classe: "l" }, "Durée (minutes)"),
+        h("input", { classe: "n", type: "text", inputmode: "numeric", value: r.duree || "", oninput: (e) => majR("duree", e.target.value) }),
+        h("label", { classe: "l" }, "Difficulté globale (RPE 1 à 10)"),
+        choix(["5", "6", "7", "8", "9", "10"], r.rpe, (v) => majR("rpe", v)),
+        h("label", { classe: "l" }, "Énergie (1 = à plat, 5 = en forme)"),
+        choix(["1", "2", "3", "4", "5"], r.energie, (v) => majR("energie", v)),
+        h("label", { classe: "l" }, "Commentaire pour le coach"),
+        h("textarea", { oninput: (e) => majR("com", e.target.value) }, r.com || ""),
+        h("button", { classe: "b grand vert", onclick: enregistrer }, "Enregistrer la séance")));
+    if (garderExo !== undefined) window.scrollTo(0, y);
+  }
+
+  function enregistrer() {
+    const date = b.date;
+    let n = 0;
+    s.ex.forEach((ex, i) => {
+      const nb = Math.max(b.nb[i] || 0, nbSeries(ex));
+      let derniere = 0;
+      for (let k = 1; k <= nb; k++) { const v = b.v[i + "-" + k]; if (v && Object.values(v).some(Boolean)) derniere = k; }
+      // on retire les anciennes séries de cet exercice ce jour-là (si la séance est corrigée), puis on écrit les nouvelles
+      for (const [id, x] of Object.entries(E.series)) if (x.date === date && x.seance === s.l && x.exo === ex.e && !x.env) delete E.series[id];
+      for (let k = 1; k <= derniere; k++) {
+        const v = b.v[i + "-" + k] || {};
+        const d = k === derniere ? (b.d[i] || {}) : {};
+        const id = [date, s.l, ex.e, k].join("|");
+        if (E.series[id] && E.series[id].env && !Object.values(v).some(Boolean)) continue;
+        const neuf = { date, seance: s.l, exo: ex.e, n: k, cG: nombre(v.cG), rG: nombre(v.rG), cD: nombre(v.cD), rD: nombre(v.rD),
+          rpe: nombre(d.rpe), douleur: d.douleur || "", ou: (d.ou || "").trim(), com: (d.com || "").trim(), env: false };
+        const ancien = E.series[id];
+        if (ancien && ancien.env && JSON.stringify(Object.assign({}, ancien, { env: false })) === JSON.stringify(neuf)) continue;
+        E.series[id] = neuf; n++;
+      }
+    });
+    const r = b.r, aRessenti = r.complete || r.duree || r.rpe || r.energie || (r.com || "").trim();
+    if (!n && !aRessenti) { toast("Rien à enregistrer : notez au moins une série."); return; }
+    const idS = date + "|" + s.l;
+    const neufS = { date, seance: s.l, complete: r.complete || (n ? "Oui" : ""), duree: nombre(r.duree), rpe: nombre(r.rpe),
+      energie: nombre(r.energie), com: (r.com || "").trim(), env: false };
+    const ancienS = E.seances[idS];
+    if (!(ancienS && ancienS.env && JSON.stringify(Object.assign({}, ancienS, { env: false })) === JSON.stringify(neufS))) E.seances[idS] = neufS;
+    delete E.brouillons[s.l];
+    sauver();
+    allerA("seances");
+    toast("Séance enregistrée ✓ Pensez à l'envoyer à votre coach (onglet Envoyer).");
+  }
+  dessiner();
+  menu();
+}
+
+function choix(options, actuel, surChoix) {
+  const boite = h("div", { classe: "choix" });
+  for (const o of options) boite.append(h("button", { type: "button", classe: String(actuel) === o ? "on" : "", onclick: (e) => {
+    const deja = e.target.classList.contains("on");
+    boite.querySelectorAll("button").forEach((x) => x.classList.remove("on"));
+    if (!deja) e.target.classList.add("on");
+    surChoix(deja ? "" : o);
+  } }, o));
+  return boite;
+}
+
+// ------------------------------------------------------------------ diète
+const REPAS = ["Petit-déjeuner", "Collation matin", "Déjeuner", "Collation / avant séance", "Dîner", "Collation soir"];
+const RESPECT = ["Total (100 %)", "Bien (≈ 80 %)", "Moyen (≈ 50 %)", "Faible (< 30 %)"];
+let dieteDate = null, ajoutOuvert = null;
+const sansAccent = (t) => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+function baseAliments() { return Object.assign({}, window.BASE_ALIMENTS || {}, P.al || {}); }
+function pour100(a) {                       // valeurs pour 100 g : étiquette notée, sinon base
+  if (a.etiq && a.etiq.some((x) => x !== null && x !== undefined)) return a.etiq.map((x) => x || 0);
+  const v = baseAliments()[a.aliment];
+  return v ? v.slice(0, 4) : null;
+}
+function macros(a) { const v = pour100(a); return v && a.q ? v.map((x) => x * a.q / 100) : null; }
+function typeDuJour(date) {
+  if (E.jours[date] && E.jours[date].type) return E.jours[date].type;
+  return Object.values(E.seances).some((s) => s.date === date) ? "Entraînement" : "Repos";
+}
+function majJour(date, k, v) {
+  const j = E.jours[date] = E.jours[date] || { date };
+  j[k] = v; j.env = false; sauver();
+}
+function ajouterAliment(date, repas, aliment, q, etiq) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  E.aliments[id] = { id, date, repas, aliment, q, etiq: etiq || null, com: "", env: false };
+  sauver();
+}
+
+function pageDiete() {
+  if (!dieteDate) dieteDate = aujourdhui();
+  const date = dieteDate, type = typeDuJour(date);
+  entete("Ma diète", "Ce que vous mangez, repas par repas");
+  const plan = (P.pa || {})[type === "Entraînement" ? "e" : "r"] || [];
+  const aPlan = ((P.pa || {}).e || []).length + ((P.pa || {}).r || []).length > 0;
+  const obj = ((P.obj || {})[type === "Entraînement" ? "e" : "r"] || []);
+  const duJour = Object.values(E.aliments).filter((a) => a.date === date);
+  const tot = [0, 0, 0, 0]; let inconnus = 0;
+  for (const a of duJour) { const m = macros(a); if (m) m.forEach((x, k) => tot[k] += x); else inconnus++; }
+  const y = window.scrollY, garder = () => { pageDiete(); window.scrollTo(0, y); menu(); };
+
+  const jauge = (nom, val, cible, unite) => h("div", { classe: "jauge" },
+    h("div", { classe: "ligne", style: "justify-content:space-between" }, h("span", {}, nom),
+      h("b", {}, Math.round(val) + (cible ? " / " + Math.round(cible) : "") + " " + unite)),
+    cible ? h("div", { classe: "barre" }, h("div", { style: "width:" + Math.min(100, val / cible * 100) + "%" + (val > cible * 1.05 ? ";background:var(--orange)" : "") })) : null);
+
+  const repasCartes = REPAS.map((r) => {
+    const prevus = plan.filter((l) => l[0] === r);
+    const manges = duJour.filter((a) => a.repas === r);
+    if (!prevus.length && !manges.length && ajoutOuvert !== r) {
+      return h("div", { classe: "carte repas-vide" }, h("div", { classe: "ligne", style: "justify-content:space-between" },
+        h("b", {}, r), h("button", { classe: "b2", onclick: () => { ajoutOuvert = r; garder(); } }, "+ Ajouter")));
+    }
+    const kcal = manges.reduce((s, a) => s + ((macros(a) || [0])[0]), 0);
+    return h("div", { classe: "carte" },
+      h("div", { classe: "ligne", style: "justify-content:space-between" }, h("b", {}, r), manges.length ? h("span", { classe: "petit" }, Math.round(kcal) + " kcal") : null),
+      prevus.length ? h("div", { classe: "prevu-repas" }, h("div", { classe: "petit" }, "Prévu par votre coach :"),
+        prevus.map((l) => h("div", { classe: "petit" }, "• " + l[1] + (l[2] ? " : " + fr(l[2]) + " g" : ""))),
+        prevus.filter((l) => l[3]).map((l) => h("div", { classe: "consigne" }, l[3]))) : null,
+      prevus.length && !manges.length ? h("button", { classe: "b2", style: "margin-top:6px", onclick: () => {
+        for (const l of prevus) ajouterAliment(date, r, l[1], l[2], null);
+        toast("Repas ajouté ✓ Modifiez une quantité si besoin."); garder();
+      } }, "✓ Mangé comme prévu") : null,
+      manges.length ? h("div", { style: "margin-top:8px" }, manges.map((a) => {
+        const m = macros(a);
+        if (a.env) return h("div", { classe: "histo" }, h("span", {}, a.aliment + " · " + fr(a.q) + " g"),
+          h("span", { classe: "petit ok" }, (m ? Math.round(m[0]) + " kcal" : "?") + " · envoyé ✓"));
+        return h("div", { classe: "histo", style: "align-items:center" },
+          h("span", { style: "flex:1" }, a.aliment, h("div", { classe: "petit" }, m ? Math.round(m[0]) + " kcal" : "valeurs inconnues")),
+          h("span", { classe: "ligne", style: "gap:4px;flex-wrap:nowrap" },
+            h("input", { classe: "n", style: "width:64px", type: "text", inputmode: "decimal", value: fr(a.q), "aria-label": "Quantité en grammes",
+              onchange: (e) => { const n = nombre(e.target.value); if (n && n > 0) { a.q = n; sauver(); garder(); } else e.target.value = fr(a.q); } }),
+            h("span", { classe: "petit" }, "g"),
+            h("button", { classe: "b2", style: "padding:6px 9px", "aria-label": "Retirer " + a.aliment, onclick: () => {
+              delete E.aliments[a.id]; sauver(); garder(); } }, "✕")));
+      })) : null,
+      ajoutOuvert === r ? formAjout(date, r, garder) : h("button", { classe: "lien", onclick: () => { ajoutOuvert = r; garder(); } }, "+ Ajouter un aliment"));
+  });
+
+  const j = E.jours[date] || {};
+  remplir($("#page"),
+    h("div", { classe: "carte" },
+      h("div", { classe: "ligne", style: "justify-content:space-between" }, h("span", {}, "Jour"),
+        h("input", { type: "date", value: date, max: aujourdhui(), onchange: (e) => { dieteDate = e.target.value || aujourdhui(); ajoutOuvert = null; pageDiete(); } })),
+      h("label", { classe: "l" }, "Type de jour"),
+      choix(["Entraînement", "Repos"], type, (v) => { majJour(date, "type", v || ""); garder(); })),
+    h("div", { classe: "carte" },
+      jauge("Calories", tot[0], obj[0], "kcal"), jauge("Protéines", tot[1], obj[1], "g"),
+      jauge("Glucides", tot[2], obj[2], "g"), jauge("Lipides", tot[3], obj[3], "g"),
+      inconnus ? h("div", { classe: "petit attente" }, inconnus + " aliment(s) sans valeurs : total incomplet") : null,
+      !aPlan ? h("div", { classe: "petit" }, "Votre coach n'a pas encore fait de plan : notez simplement ce que vous mangez.") : null),
+    repasCartes,
+    h("h2", {}, "Bilan de la journée"),
+    h("div", { classe: "carte" },
+      aPlan ? [h("label", { classe: "l" }, "Plan respecté ?"), choix(RESPECT, j.respect, (v) => majJour(date, "respect", v))] : null,
+      h("label", { classe: "l" }, "Faim (1 = aucune, 5 = très faim)"), choix(["1", "2", "3", "4", "5"], j.faim, (v) => majJour(date, "faim", nombre(v))),
+      h("label", { classe: "l" }, "Énergie (1 = à plat, 5 = en forme)"), choix(["1", "2", "3", "4", "5"], j.energie, (v) => majJour(date, "energie", nombre(v))),
+      h("label", { classe: "l" }, "Sommeil (heures) et qualité (1 à 5)"),
+      h("div", { classe: "ligne" }, h("input", { classe: "n", type: "text", inputmode: "decimal", value: fr(j.sommeil), placeholder: "h",
+        oninput: (e) => majJour(date, "sommeil", nombre(e.target.value)) }),
+        choix(["1", "2", "3", "4", "5"], j.qualite, (v) => majJour(date, "qualite", nombre(v)))),
+      h("label", { classe: "l" }, "Digestion"), choix(["Bonne", "Moyenne", "Difficile"], j.digestion, (v) => majJour(date, "digestion", v)),
+      h("label", { classe: "l" }, "Eau bue (litres)"),
+      h("input", { classe: "n", type: "text", inputmode: "decimal", value: fr(j.eau), placeholder: "L", oninput: (e) => majJour(date, "eau", nombre(e.target.value)) }),
+      h("label", { classe: "l" }, "Écarts, commentaire pour le coach"),
+      h("textarea", { oninput: (e) => majJour(date, "com", e.target.value.trim()) }, j.com || ""),
+      h("div", { classe: "petit" }, "Enregistré automatiquement.")));
+}
+
+function formAjout(date, repas, garder) {
+  const base = baseAliments(), noms = Object.keys(base);
+  let choisi = null, libre = false;
+  const boite = h("div", { classe: "ajout" });
+  const recherche = h("input", { type: "search", placeholder: "Chercher un aliment (ex. riz, poulet…)", style: "width:100%" });
+  const resultats = h("div", { classe: "resultats" });
+  const q = h("input", { classe: "n", type: "text", inputmode: "decimal", placeholder: "g" });
+  const etiq = ["kcal", "Protéines", "Glucides", "Lipides"].map((t) => h("input", { classe: "n", type: "text", inputmode: "decimal", placeholder: t }));
+  const zoneChoix = h("div", {});
+  function majResultats() {
+    const mots = sansAccent(recherche.value).split(/\s+/).filter(Boolean);
+    const trouves = mots.length ? noms.filter((n) => mots.every((m) => sansAccent(n).includes(m))).slice(0, 8) : [];
+    remplir(resultats, trouves.map((n) => h("button", { type: "button", classe: "resultat", onclick: () => {
+      choisi = n; libre = false; recherche.value = n; remplir(resultats); dessinerChoix(); q.focus();
+    } }, n, h("span", { classe: "petit" }, " · " + Math.round(base[n][0]) + " kcal/100 g"))),
+      mots.length ? h("button", { type: "button", classe: "lien", onclick: () => { choisi = recherche.value.trim(); libre = true; remplir(resultats); dessinerChoix(); } },
+        "« " + recherche.value.trim() + " » n'est pas dans la liste") : null);
+  }
+  function dessinerChoix() {
+    remplir(zoneChoix, choisi ? [
+      h("div", { classe: "petit", style: "margin-top:6px" }, libre ? "Aliment hors liste : recopiez si possible les valeurs pour 100 g de l'étiquette (sinon laissez vide)." : "Pesez cru les féculents, viandes, poissons et légumes."),
+      libre ? h("div", { classe: "ligne", style: "margin-top:6px" }, etiq) : null,
+      h("div", { classe: "ligne", style: "margin-top:8px" }, h("span", {}, "Quantité"), q, h("span", { classe: "petit" }, "g"),
+        h("button", { classe: "b", onclick: () => {
+          const n = nombre(q.value);
+          if (!n || n <= 0) { toast("Indiquez la quantité en grammes."); return; }
+          const e = libre ? etiq.map((x) => nombre(x.value)) : null;
+          ajouterAliment(date, repas, choisi, n, e && e.some((x) => x !== null) ? e : null);
+          ajoutOuvert = null; garder();
+        } }, "Ajouter"))] : []);
+  }
+  recherche.addEventListener("input", () => { choisi = null; dessinerChoix(); majResultats(); });
+  boite.append(recherche, resultats, zoneChoix,
+    h("button", { classe: "lien", onclick: () => { ajoutOuvert = null; garder(); } }, "Annuler"));
+  setTimeout(() => recherche.focus(), 50);
+  return boite;
+}
+
+// ------------------------------------------------------------------ poids
+function pagePoids() {
+  entete("Mon poids", "À noter le matin, à jeun, de préférence");
+  const date = h("input", { type: "date", value: aujourdhui(), max: aujourdhui() });
+  const poids = h("input", { classe: "n", type: "text", inputmode: "decimal", placeholder: "kg" });
+  const com = h("textarea", { placeholder: "Commentaire (facultatif)" });
+  const liste = Object.values(E.poids).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 15);
+  remplir($("#page"), 
+    h("div", { classe: "carte" },
+      h("label", { classe: "l" }, "Date"), date,
+      h("label", { classe: "l" }, "Poids (kg)"), poids,
+      h("label", { classe: "l" }, "Commentaire"), com,
+      h("button", { classe: "b grand vert", onclick: () => {
+        const p = nombre(poids.value);
+        if (p === null || p < 25 || p > 300) { toast("Notez votre poids en kilos, par exemple 63,4."); return; }
+        E.poids[date.value] = { date: date.value, poids: p, com: com.value.trim(), env: false };
+        sauver(); toast("Poids enregistré ✓"); allerA("poids");
+      } }, "Enregistrer")),
+    liste.length ? h("h2", {}, "Derniers poids notés") : null,
+    liste.length ? h("div", { classe: "carte" }, liste.map((x) => h("div", { classe: "histo" },
+      h("span", {}, dateFr(x.date) + " : " + fr(x.poids) + " kg"),
+      h("span", { classe: x.env ? "petit ok" : "petit attente" }, x.env ? "envoyé ✓" : "à envoyer")))) : null);
+}
+
+// ------------------------------------------------------------------ envoi au coach
+function pageEnvoyer() {
+  entete("Envoyer à mon coach", "Vos saisies restent sur ce téléphone tant qu'elles ne sont pas envoyées");
+  const a = aEnvoyer();
+  const rien = !a.series && !a.seances && !a.poids && !a.jours && !a.aliments;
+  const pl = (n, mot) => n ? n + " " + mot + (n > 1 ? "s" : "") : "";
+  const resume = [pl(a.seances, "séance"), pl(a.series, "série"), pl(a.aliments, "aliment"), pl(a.jours, "bilan") + (a.jours ? " du jour" : ""),
+    pl(a.poids, "pesée")].filter(Boolean).join(", ");
+  remplir($("#page"), 
+    h("div", { classe: "carte" },
+      h("div", { style: "font-size:17px;font-weight:600" }, rien ? "Tout est envoyé ✓" : "À envoyer : " + resume),
+      E.dernierEnvoi ? h("div", { classe: "petit" }, "Dernier envoi : " + dateFr(E.dernierEnvoi.slice(0, 10))) : null,
+      rien ? null : h("button", { classe: "b grand", onclick: () => envoyer(false) }, "📤 Envoyer mes saisies"),
+      h("p", { classe: "petit" }, P.depot
+        ? "Le fichier de vos saisies va être enregistré sur le téléphone. Déposez-le ensuite sur la page de votre coach :"
+        : "Le menu de partage du téléphone va s'ouvrir : choisissez WhatsApp, Messages ou Mail et envoyez le fichier à votre coach."),
+      P.depot ? h("a", { href: P.depot, target: "_blank", rel: "noopener noreferrer" }, "Ouvrir la page de dépôt du coach") : null),
+    h("div", { classe: "carte petit" },
+      "Un oubli, un fichier perdu ? ", h("button", { classe: "lien", onclick: () => envoyer(true) }, "Renvoyer toutes mes saisies"),
+      " (votre coach ne recevra pas de doublons)."));
+}
+
+async function envoyer(tout) {
+  const prendre = (o) => Object.values(o).filter((x) => tout || !x.env).map(({ env, ...x }) => x);
+  const paquet = { type: "saisies-appli-coaching", version: 1, id: P.id, pre: P.pre, nom: P.nom, programme: P.date,
+    cree: new Date().toISOString(), series: prendre(E.series), seances: prendre(E.seances), poids: prendre(E.poids),
+    jours: prendre(E.jours), aliments: prendre(E.aliments).map(({ id, ...x }) => x) };
+  if (!["series", "seances", "poids", "jours", "aliments"].some((k) => paquet[k].length)) { toast("Rien à envoyer."); return; }
+  const nomF = "Saisies " + P.pre + " " + P.nom + " " + aujourdhui() + " " + new Date().toTimeString().slice(0, 5).replace(":", "h") + ".json";
+  const fichier = new File([JSON.stringify(paquet)], nomF, { type: "application/json" });
+  let ok = false;
+  if (!P.depot && navigator.canShare && navigator.canShare({ files: [fichier] })) {
+    try { await navigator.share({ files: [fichier], title: "Mes saisies coaching", text: "Mes saisies de " + P.pre + " (appli coaching)" }); ok = true; }
+    catch (e) { if (e.name === "AbortError") { toast("Envoi annulé : rien n'a été marqué comme envoyé."); return; } }
+  }
+  if (!ok) {
+    const url = URL.createObjectURL(fichier);
+    const lien = h("a", { href: url, download: nomF }); document.body.append(lien); lien.click(); lien.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    ok = true;
+    if (P.depot) setTimeout(() => toast("Fichier enregistré. Déposez-le maintenant sur la page du coach."), 500);
+  }
+  for (const o of [E.series, E.seances, E.poids, E.jours, E.aliments]) for (const x of Object.values(o)) x.env = true;
+  E.dernierEnvoi = new Date().toISOString();
+  sauver(); allerA("envoyer");
+  if (!P.depot) toast("Envoyé ✓");
+}
+
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+window.addEventListener("hashchange", demarrer);
+demarrer();
+</script>
+</body>
+</html>
