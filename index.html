@@ -270,11 +270,22 @@ function equivalents(ex) {
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr")).slice(0, 12).map((x) => x[0]);
 }
 
-// brouillon : { date, v: { "i-n": {cG,rG,cD,rD} }, d: { i: {rpe,douleur,ou,com} }, nb: { i: n }, r: {complete,duree,rpe,energie,com} }
+// exercices de la séance = ceux du programme, puis ceux ajoutés par le coaché (b.sup : noms), à la suite
+function exercicesSeance(s, b) {
+  const base = exos();
+  return s.ex.concat((b.sup || []).map((nom) => ({ e: nom, g: (base[nom] || [])[0] || "", u: (base[nom] || [])[4] || "",
+    f: "", r: "", c: "", ajout: true })));
+}
+
+// brouillon : { date, v: { "i-n": {cG,rG,cD,rD} }, d: { i: {rpe,douleur,ou,com} }, nb: { i: n }, r: {complete,duree,rpe,energie,com},
+//   remp: { i: exercice de remplacement }, sup: [exercices ajoutés] }
 function brouillonDepuisSaisies(l, date) {
-  const b = { date, v: {}, d: {}, nb: {}, r: {}, remp: {} };
+  const b = { date, v: {}, d: {}, nb: {}, r: {}, remp: {}, sup: [] };
   const s = infoSeance(l);
-  s.ex.forEach((ex, i) => {
+  // exercices ajoutés par le coaché ce jour-là (hors programme)
+  for (const x of Object.values(E.series))
+    if (x.date === date && x.seance === l && x.ajout && !b.sup.includes(x.exo)) b.sup.push(x.exo);
+  exercicesSeance(s, b).forEach((ex, i) => {
     for (const x of Object.values(E.series)) if (x.date === date && x.seance === l && (x.exo === ex.e || x.remplace === ex.e)) {
       if (x.remplace) b.remp[i] = x.exo;
       b.v[i + "-" + x.n] = { cG: fr(x.cG), rG: fr(x.rG), cD: fr(x.cD), rD: fr(x.rD) };
@@ -292,8 +303,10 @@ function pageSeance(l, date) {
   if (!s) { toast("Cette séance n'est plus dans votre programme."); return; }
   let b = !date && E.brouillons[l] ? E.brouillons[l] : brouillonDepuisSaisies(l, date || aujourdhui());
   b.remp = b.remp || {};
+  b.sup = b.sup || [];
   const garder = () => { E.brouillons[l] = b; sauver(); };
   let choixOuvert = null;                       // exercice dont la liste de remplacement est ouverte
+  let ajoutOuvert = false;                      // liste « ajouter un exercice » ouverte
   const effectif = (ex, i) => b.remp[i] || ex.e;  // exercice réellement fait
   window.scrollTo(0, 0);
   entete("Séance " + s.l + (s.nom ? " · " + s.nom : ""), s.j, () => allerA("seances"));
@@ -319,6 +332,44 @@ function pageSeance(l, date) {
     if (nom) b.remp[i] = nom; else delete b.remp[i];
     for (const k of Object.keys(b.v)) if (k.startsWith(i + "-")) delete b.v[k];
     delete b.nb[i]; choixOuvert = null; garder(); dessiner(i);
+  }
+
+  function retirerAjout(i) {                    // retire un exercice ajouté ; ceux d'après remontent d'un rang
+    const k = i - s.ex.length, total = s.ex.length + b.sup.length;
+    if (k < 0) return;
+    b.sup.splice(k, 1);
+    for (const cle of Object.keys(b.v)) if (cle.startsWith(i + "-")) delete b.v[cle];
+    delete b.d[i]; delete b.nb[i];
+    for (let j = i + 1; j < total; j++) {
+      for (const cle of Object.keys(b.v)) if (cle.startsWith(j + "-")) { b.v[(j - 1) + cle.slice(String(j).length)] = b.v[cle]; delete b.v[cle]; }
+      if (b.d[j]) { b.d[j - 1] = b.d[j]; delete b.d[j]; }
+      if (b.nb[j]) { b.nb[j - 1] = b.nb[j]; delete b.nb[j]; }
+    }
+    garder(); dessiner(0);
+  }
+
+  function choixAjout() {
+    const base = exos(), deja = exercicesSeance(s, b).map((ex, i) => effectif(ex, i));
+    const recherche = h("input", { type: "search", placeholder: "Chercher un exercice (ex. hack squat, mollets…)", style: "width:100%" });
+    const liste = h("div", { classe: "resultats" });
+    const ajouter = (nom) => {
+      nom = nom.trim();
+      if (!nom) return;
+      if (deja.includes(nom)) { toast("Cet exercice est déjà dans la séance."); return; }
+      b.sup.push(nom); ajoutOuvert = false; garder(); dessiner(s.ex.length + b.sup.length - 1);
+    };
+    const majListe = () => {
+      const mots = sansAccent(recherche.value).split(/\s+/).filter(Boolean);
+      const noms = mots.length ? Object.keys(base).filter((n) => !deja.includes(n)
+        && mots.every((m) => sansAccent(n + " " + base[n][0] + " " + base[n][2]).includes(m))).slice(0, 15) : [];
+      remplir(liste, noms.map((nom) => h("button", { type: "button", classe: "resultat", onclick: () => ajouter(nom) }, nom,
+        h("div", { classe: "petit" }, [base[nom][0], base[nom][2], base[nom][4] === "Oui" ? "un côté à la fois" : ""].filter(Boolean).join(" · ")))),
+        mots.length ? h("button", { type: "button", classe: "resultat", onclick: () => ajouter(recherche.value) },
+          "« " + recherche.value.trim() + " »", h("div", { classe: "petit" }, "n'est pas dans la liste : l'ajouter quand même")) : null);
+    };
+    recherche.addEventListener("input", majListe); majListe();
+    return h("div", { classe: "carte ajout" }, h("div", { classe: "petit" }, "Exercice en plus du programme : tapez son nom puis choisissez-le."),
+      recherche, liste, h("button", { classe: "lien", onclick: () => { ajoutOuvert = false; dessiner(0); } }, "Annuler"));
   }
 
   function choixRemplacement(ex, i) {
@@ -357,6 +408,16 @@ function pageSeance(l, date) {
     const majDet = (k, v) => { b.d[i] = Object.assign(b.d[i] || {}, { [k]: v }); garder(); };
     const der = derniereFois(eff, b.date);
     const prevu = remplace ? [ex.f, ex.r].filter(Boolean).join(" × ") : textePrevu(ex);
+    if (ex.ajout) return h("div", { classe: "carte exo" },
+      h("h3", {}, (i + 1) + ". " + eff),
+      h("div", { classe: "remplace" }, "Exercice ajouté (hors programme) ",
+        h("button", { classe: "lien", onclick: () => retirerAjout(i) }, "retirer")),
+      infoEff ? h("div", { classe: "petit" }, infoEff[0] + " · " + infoEff[2] + (uni ? " · un côté à la fois" : "")) : null,
+      der ? h("div", { classe: "derniere" }, "Dernière fois (" + der[0] + ") : " + der[1]) : null,
+      lignes,
+      h("div", { classe: "ligne" },
+        h("button", { classe: "b2", onclick: () => { b.nb[i] = nb + 1; garder(); dessiner(i); } }, "+ série")),
+      detailsExo(i, det, majDet));
     return h("div", { classe: "carte exo" },
       h("h3", {}, (i + 1) + ". " + eff),
       remplace ? h("div", { classe: "remplace" }, "À la place de « " + ex.e + " » ",
@@ -383,15 +444,19 @@ function pageSeance(l, date) {
         h("button", { classe: "b2", onclick: () => { b.nb[i] = nb + 1; garder(); dessiner(i); } }, "+ série"),
         h("button", { classe: "b2", onclick: () => { choixOuvert = choixOuvert === i ? null : i; dessiner(i); } }, "⇄ Remplacer")),
       choixOuvert === i ? choixRemplacement(ex, i) : null,
-      h("details", { open: det.rpe || det.douleur || det.com ? true : null }, h("summary", {}, "Effort, douleur, commentaire"),
-        h("label", { classe: "l" }, "Effort ressenti (RPE 1 à 10)"),
-        choix(["6", "7", "8", "9", "10"], det.rpe, (v) => majDet("rpe", v)),
-        h("label", { classe: "l" }, "Douleur"),
-        choix(["Aucune", "Légère", "Moyenne", "Forte"], det.douleur, (v) => majDet("douleur", v)),
-        h("label", { classe: "l" }, "Où ?"),
-        h("input", { type: "text", value: det.ou || "", style: "width:100%", oninput: (e) => majDet("ou", e.target.value) }),
-        h("label", { classe: "l" }, "Commentaire"),
-        h("textarea", { oninput: (e) => majDet("com", e.target.value) }, det.com || "")));
+      detailsExo(i, det, majDet));
+  }
+
+  function detailsExo(i, det, majDet) {
+    return h("details", { open: det.rpe || det.douleur || det.com ? true : null }, h("summary", {}, "Effort, douleur, commentaire"),
+      h("label", { classe: "l" }, "Effort ressenti (RPE 1 à 10)"),
+      choix(["6", "7", "8", "9", "10"], det.rpe, (v) => majDet("rpe", v)),
+      h("label", { classe: "l" }, "Douleur"),
+      choix(["Aucune", "Légère", "Moyenne", "Forte"], det.douleur, (v) => majDet("douleur", v)),
+      h("label", { classe: "l" }, "Où ?"),
+      h("input", { type: "text", value: det.ou || "", style: "width:100%", oninput: (e) => majDet("ou", e.target.value) }),
+      h("label", { classe: "l" }, "Commentaire"),
+      h("textarea", { oninput: (e) => majDet("com", e.target.value) }, det.com || ""));
   }
 
   function dessiner(garderExo) {
@@ -400,7 +465,9 @@ function pageSeance(l, date) {
     const majR = (k, v) => { r[k] = v; garder(); };
     remplir($("#page"), 
       h("div", { classe: "carte ligne" }, h("span", {}, "Date de la séance"), champDate),
-      s.ex.map(carteExo),
+      exercicesSeance(s, b).map(carteExo),
+      ajoutOuvert ? choixAjout() : h("button", { classe: "b2 grand", onclick: () => { ajoutOuvert = true; dessiner(0); } },
+        "+ Ajouter un exercice"),
       h("h2", {}, "Fin de séance"),
       h("div", { classe: "carte" },
         h("label", { classe: "l" }, "Séance faite en entier ?"), choix(["Oui", "Partiellement", "Non"], r.complete, (v) => majR("complete", v)),
@@ -419,7 +486,10 @@ function pageSeance(l, date) {
   function enregistrer() {
     const date = b.date;
     let n = 0;
-    s.ex.forEach((ex, i) => {
+    // un exercice ajouté puis retiré : ses séries pas encore envoyées disparaissent
+    for (const [id, x] of Object.entries(E.series))
+      if (x.date === date && x.seance === s.l && x.ajout && !x.env && !b.sup.includes(x.exo)) delete E.series[id];
+    exercicesSeance(s, b).forEach((ex, i) => {
       const nb = Math.max(b.nb[i] || 0, nbSeries(ex));
       let derniere = 0;
       for (let k = 1; k <= nb; k++) { const v = b.v[i + "-" + k]; if (v && Object.values(v).some(Boolean)) derniere = k; }
@@ -435,6 +505,7 @@ function pageSeance(l, date) {
         const neuf = { date, seance: s.l, exo: eff, n: k, cG: nombre(v.cG), rG: nombre(v.rG), cD: nombre(v.cD), rD: nombre(v.rD),
           rpe: nombre(d.rpe), douleur: d.douleur || "", ou: (d.ou || "").trim(), com: (d.com || "").trim(), env: false };
         if (eff !== ex.e) neuf.remplace = ex.e;
+        if (ex.ajout) neuf.ajout = true;
         const ancien = E.series[id];
         if (ancien && ancien.env && JSON.stringify(Object.assign({}, ancien, { env: false })) === JSON.stringify(neuf)) continue;
         E.series[id] = neuf; n++;
