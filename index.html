@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-title" content="Mon coaching">
 <meta name="theme-color" content="#1F3864">
 <meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
 <title>Mon coaching</title>
 <!-- Appli de suivi du coaching. Aucune donnée personnelle dans ce fichier : le programme arrive par la partie « # »
      du lien personnel (jamais envoyée au serveur) et les saisies restent sur le téléphone jusqu'à « Envoyer ». -->
@@ -114,6 +117,10 @@ function charger() {
   E = Object.assign({ series: {}, seances: {}, poids: {}, jours: {}, aliments: {}, brouillons: {}, dernierEnvoi: null }, E || {});
 }
 
+function extraireCode(texte) {   // accepte le lien seul ou tout le message reçu (texte avant / après)
+  const m = String(texte || "").match(/#([A-Za-z0-9_-]{20,})/);
+  return m ? m[1] : String(texte || "").trim();
+}
 async function lireLien(code) {
   const b64 = code.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((code.length + 3) % 4);
   const octets = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -136,13 +143,26 @@ async function demarrer() {
   }
   const id = localStorage.getItem("coaching:actuel");
   P = id ? JSON.parse(localStorage.getItem("coaching:programme:" + id) || "null") : null;
-  if (!P) { afficherErreur("Ouvrez le lien personnel envoyé par votre coach pour afficher votre programme."); return; }
+  if (!P) { afficherErreur("Pour afficher votre programme, copiez le lien personnel envoyé par votre coach (WhatsApp, SMS, mail) et collez-le ici. À faire une seule fois."); return; }
   charger();
   allerA("seances");
 }
 function afficherErreur(msg) {
   remplir($("#haut"), h("h1", {}, "Mon coaching"));
-  remplir($("#page"), h("div", { classe: "carte vide" }, msg));
+  $("#menu").replaceChildren();
+  const champ = h("textarea", { placeholder: "Collez votre lien ici", rows: "4" });
+  remplir($("#page"), h("div", { classe: "carte" }, h("p", {}, msg), champ,
+    h("button", { classe: "b grand", onclick: async () => {
+      // l'appli installée sur l'écran d'accueil peut s'ouvrir sans le lien : on le colle une fois, il est gardé
+      const code = extraireCode(champ.value);
+      try {
+        const recu = await lireLien(code);
+        localStorage.setItem("coaching:programme:" + recu.id, JSON.stringify(recu));
+        localStorage.setItem("coaching:actuel", recu.id);
+        history.replaceState(null, "", location.pathname);
+        demarrer();
+      } catch (e) { toast("Ce lien n'est pas reconnu : copiez-le en entier, puis recommencez."); }
+    } }, "Afficher mon programme")));
 }
 
 // ------------------------------------------------------------------ navigation
@@ -194,7 +214,7 @@ function pageSeances() {
 }
 
 async function nouveauLien(texte) {
-  const code = String(texte || "").trim().split("#").pop().replace(/\s+/g, "");
+  const code = extraireCode(texte);
   let recu;
   try { recu = await lireLien(code); } catch (e) { toast("Ce lien n'est pas reconnu : copiez-le en entier, puis recommencez."); return; }
   if (recu.id !== P.id) { toast("Ce lien est celui de " + recu.pre + " " + recu.nom + ", pas le vôtre."); return; }
