@@ -184,7 +184,23 @@ function pageSeances() {
     h("button", { classe: "lien", onclick: () => pageSeance(x.seance, x.date) }, dateFr(x.date) + " · séance " + x.seance),
     h("span", { classe: x.env ? "petit ok" : "petit attente" }, x.env ? "envoyée ✓" : "à envoyer")))) : null;
   remplir($("#page"), h("h2", {}, "Mes séances"), cartes,
-    histo ? h("h2", {}, "Dernières séances notées") : null, histo);
+    histo ? h("h2", {}, "Dernières séances notées") : null, histo,
+    h("details", { classe: "carte" }, h("summary", {}, "Nouveau programme reçu de votre coach ?"),
+      h("p", { classe: "petit" }, "Copiez le lien reçu (WhatsApp, SMS, mail), collez-le ici puis validez. Vos saisies déjà faites sont gardées."),
+      (() => {
+        const champ = h("textarea", { placeholder: "Collez le lien ici", rows: "3" });
+        return [champ, h("button", { classe: "b", style: "margin-top:8px", onclick: () => nouveauLien(champ.value) }, "Mettre à jour mon programme")];
+      })()));
+}
+
+async function nouveauLien(texte) {
+  const code = String(texte || "").trim().split("#").pop().replace(/\s+/g, "");
+  let recu;
+  try { recu = await lireLien(code); } catch (e) { toast("Ce lien n'est pas reconnu : copiez-le en entier, puis recommencez."); return; }
+  if (recu.id !== P.id) { toast("Ce lien est celui de " + recu.pre + " " + recu.nom + ", pas le vôtre."); return; }
+  if (recu.date < P.date) { toast("Ce lien est plus ancien que votre programme actuel : rien changé."); return; }
+  localStorage.setItem("coaching:programme:" + recu.id, JSON.stringify(recu));
+  P = recu; allerA("seances"); toast("Programme mis à jour ✓ (programme du " + dateFr(P.date) + ")");
 }
 
 // ------------------------------------------------------------------ une séance
