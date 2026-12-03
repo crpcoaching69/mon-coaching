@@ -75,6 +75,7 @@ a { color:var(--bleu2); }
 .prevu-repas { background:#F6F8FC; border-radius:8px; padding:6px 9px; margin-top:6px; }
 .resultats { display:flex; flex-direction:column; gap:4px; margin-top:6px; }
 .resultat { text-align:left; font:inherit; border:1px solid var(--ligne); background:#fff; border-radius:8px; padding:9px 10px; }
+.remplace { font-size:13px; color:var(--orange); }
 .ajout { margin-top:8px; padding-top:8px; border-top:1px solid var(--ligne); }
 </style>
 </head>
@@ -83,6 +84,7 @@ a { color:var(--bleu2); }
 <main id="page"></main>
 <nav id="menu"></nav>
 <script src="aliments.js"></script>
+<script src="exercices.js"></script>
 <script>
 "use strict";
 // ------------------------------------------------------------------ outils
@@ -254,12 +256,27 @@ function derniereFois(exo, avant) {     // saisies du téléphone plus récentes
   return (P.der || {})[exo];
 }
 
+// ------------------------------------------------------------------ exercices équivalents (remplacement)
+function exos() { return Object.assign({}, window.BASE_EXOS || {}, P.xo || {}); }  // [groupe, muscles, matériel, type, unilatéral]
+function equivalents(ex) {
+  // même groupe musculaire ; d'abord ceux qui travaillent les mêmes muscles, puis même type (poly / isolation),
+  // puis un autre matériel (si la machine est prise, on cherche plutôt autre chose)
+  const base = exos(), ref = base[ex.e] || [ex.g || "", "", "", "", ""];
+  const muscles = (t) => sansAccent(t || "").split(/\s*,\s*/).filter(Boolean);
+  const mRef = muscles(ref[1]);
+  return Object.entries(base).filter(([n, v]) => n !== ex.e && v[0] === ref[0])
+    .map(([n, v]) => [n, muscles(v[1]).filter((m) => mRef.includes(m)).length * 3 + (v[3] === ref[3] ? 2 : 0)
+      + (v[2] !== ref[2] ? 1 : 0) + (v[4] === ref[4] ? 1 : 0)])
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr")).slice(0, 12).map((x) => x[0]);
+}
+
 // brouillon : { date, v: { "i-n": {cG,rG,cD,rD} }, d: { i: {rpe,douleur,ou,com} }, nb: { i: n }, r: {complete,duree,rpe,energie,com} }
 function brouillonDepuisSaisies(l, date) {
-  const b = { date, v: {}, d: {}, nb: {}, r: {} };
+  const b = { date, v: {}, d: {}, nb: {}, r: {}, remp: {} };
   const s = infoSeance(l);
   s.ex.forEach((ex, i) => {
-    for (const x of Object.values(E.series)) if (x.date === date && x.seance === l && x.exo === ex.e) {
+    for (const x of Object.values(E.series)) if (x.date === date && x.seance === l && (x.exo === ex.e || x.remplace === ex.e)) {
+      if (x.remplace) b.remp[i] = x.exo;
       b.v[i + "-" + x.n] = { cG: fr(x.cG), rG: fr(x.rG), cD: fr(x.cD), rD: fr(x.rD) };
       b.nb[i] = Math.max(b.nb[i] || 0, x.n);
       if (x.rpe || x.douleur || x.ou || x.com) b.d[i] = { rpe: x.rpe || "", douleur: x.douleur || "", ou: x.ou || "", com: x.com || "" };
@@ -274,7 +291,10 @@ function pageSeance(l, date) {
   const s = infoSeance(l);
   if (!s) { toast("Cette séance n'est plus dans votre programme."); return; }
   let b = !date && E.brouillons[l] ? E.brouillons[l] : brouillonDepuisSaisies(l, date || aujourdhui());
+  b.remp = b.remp || {};
   const garder = () => { E.brouillons[l] = b; sauver(); };
+  let choixOuvert = null;                       // exercice dont la liste de remplacement est ouverte
+  const effectif = (ex, i) => b.remp[i] || ex.e;  // exercice réellement fait
   window.scrollTo(0, 0);
   entete("Séance " + s.l + (s.nom ? " · " + s.nom : ""), s.j, () => allerA("seances"));
 
@@ -295,8 +315,34 @@ function pageSeance(l, date) {
       } }), h("span", {}, unite));
   }
 
+  function changerExo(i, nom) {                 // remplacement (ou retour à l'exercice prévu) : on repart de séries vides
+    if (nom) b.remp[i] = nom; else delete b.remp[i];
+    for (const k of Object.keys(b.v)) if (k.startsWith(i + "-")) delete b.v[k];
+    delete b.nb[i]; choixOuvert = null; garder(); dessiner(i);
+  }
+
+  function choixRemplacement(ex, i) {
+    const base = exos(), recherche = h("input", { type: "search", placeholder: "Chercher un autre exercice", style: "width:100%" });
+    const liste = h("div", { classe: "resultats" });
+    const bouton = (nom) => h("button", { type: "button", classe: "resultat", onclick: () => changerExo(i, nom) }, nom,
+      h("div", { classe: "petit" }, [base[nom][2], base[nom][3], base[nom][4] === "Oui" ? "un côté à la fois" : ""].filter(Boolean).join(" · ")));
+    const majListe = () => {
+      const mots = sansAccent(recherche.value).split(/\s+/).filter(Boolean);
+      const noms = mots.length
+        ? Object.keys(base).filter((n) => n !== ex.e && mots.every((m) => sansAccent(n + " " + base[n][0] + " " + base[n][2]).includes(m))).slice(0, 15)
+        : equivalents(ex);
+      remplir(liste, mots.length ? null : h("div", { classe: "petit" }, "Exercices équivalents (même groupe musculaire, muscles proches) :"),
+        noms.map(bouton), !noms.length ? h("div", { classe: "petit" }, "Aucun exercice trouvé.") : null);
+    };
+    recherche.addEventListener("input", majListe); majListe();
+    return h("div", { classe: "ajout" }, h("div", { classe: "petit" }, "Machine prise ou absente ? Choisissez un exercice qui la remplace :"),
+      recherche, liste, h("button", { classe: "lien", onclick: () => { choixOuvert = null; dessiner(i); } }, "Annuler"));
+  }
+
   function carteExo(ex, i) {
-    const uni = (ex.u || "").toLowerCase() === "oui";
+    const eff = effectif(ex, i), remplace = eff !== ex.e;
+    const infoEff = exos()[eff];
+    const uni = remplace ? !!infoEff && infoEff[4] === "Oui" : (ex.u || "").toLowerCase() === "oui";
     const nb = Math.max(b.nb[i] || 0, nbSeries(ex));
     const lignes = [];
     for (let n = 1; n <= nb; n++) {
@@ -309,10 +355,14 @@ function pageSeance(l, date) {
     }
     const det = b.d[i] || {};
     const majDet = (k, v) => { b.d[i] = Object.assign(b.d[i] || {}, { [k]: v }); garder(); };
-    const der = derniereFois(ex.e, b.date);
+    const der = derniereFois(eff, b.date);
+    const prevu = remplace ? [ex.f, ex.r].filter(Boolean).join(" × ") : textePrevu(ex);
     return h("div", { classe: "carte exo" },
-      h("h3", {}, (i + 1) + ". " + ex.e), ex.g ? h("div", { classe: "petit" }, ex.g + (uni ? " · un côté à la fois" : "")) : null,
-      textePrevu(ex) ? h("div", { classe: "prevu" }, "Prévu : " + textePrevu(ex)) : null,
+      h("h3", {}, (i + 1) + ". " + eff),
+      remplace ? h("div", { classe: "remplace" }, "À la place de « " + ex.e + " » ",
+        h("button", { classe: "lien", onclick: () => changerExo(i, null) }, "revenir à l'exercice prévu")) : null,
+      (remplace ? (infoEff || [])[0] : ex.g) ? h("div", { classe: "petit" }, (remplace ? infoEff[0] + " · " + infoEff[2] : ex.g) + (uni ? " · un côté à la fois" : "")) : null,
+      prevu ? h("div", { classe: "prevu" }, (remplace ? "Prévu pour l'exercice d'origine : " : "Prévu : ") + prevu) : null,
       (ex.p || ex.t) ? h("div", { classe: "petit" }, [ex.p ? "Repos " + ex.p : "", ex.t ? "Tempo " + ex.t : ""].filter(Boolean).join(" · ")) : null,
       ex.k ? h("div", { classe: "consigne" }, ex.k) : null,
       ex.v ? h("a", { href: ex.v, target: "_blank", rel: "noopener noreferrer", classe: "petit" }, "▶ Voir la vidéo") : null,
@@ -322,7 +372,7 @@ function pageSeance(l, date) {
         h("button", { classe: "b2", onclick: () => {
           for (let n = 1; n <= nb; n++) {
             const v = b.v[i + "-" + n] = b.v[i + "-" + n] || {};
-            const c = chargePrevue(ex, n - 1), r = repsPrevues(ex, n - 1);
+            const c = remplace ? null : chargePrevue(ex, n - 1), r = repsPrevues(ex, n - 1);  // autre exercice : charge à choisir
             for (const [kc, kr] of uni ? [["cG", "rG"], ["cD", "rD"]] : [["cG", "rG"]]) {
               if (!v[kc] && c !== null) v[kc] = fr(c);
               if (!v[kr] && r !== null) v[kr] = fr(r);
@@ -330,7 +380,9 @@ function pageSeance(l, date) {
           }
           garder(); dessiner(i);
         } }, "✓ Comme prévu"),
-        h("button", { classe: "b2", onclick: () => { b.nb[i] = nb + 1; garder(); dessiner(i); } }, "+ série")),
+        h("button", { classe: "b2", onclick: () => { b.nb[i] = nb + 1; garder(); dessiner(i); } }, "+ série"),
+        h("button", { classe: "b2", onclick: () => { choixOuvert = choixOuvert === i ? null : i; dessiner(i); } }, "⇄ Remplacer")),
+      choixOuvert === i ? choixRemplacement(ex, i) : null,
       h("details", { open: det.rpe || det.douleur || det.com ? true : null }, h("summary", {}, "Effort, douleur, commentaire"),
         h("label", { classe: "l" }, "Effort ressenti (RPE 1 à 10)"),
         choix(["6", "7", "8", "9", "10"], det.rpe, (v) => majDet("rpe", v)),
@@ -372,14 +424,17 @@ function pageSeance(l, date) {
       let derniere = 0;
       for (let k = 1; k <= nb; k++) { const v = b.v[i + "-" + k]; if (v && Object.values(v).some(Boolean)) derniere = k; }
       // on retire les anciennes séries de cet exercice ce jour-là (si la séance est corrigée), puis on écrit les nouvelles
-      for (const [id, x] of Object.entries(E.series)) if (x.date === date && x.seance === s.l && x.exo === ex.e && !x.env) delete E.series[id];
+      for (const [id, x] of Object.entries(E.series))
+        if (x.date === date && x.seance === s.l && (x.exo === ex.e || x.remplace === ex.e) && !x.env) delete E.series[id];
+      const eff = effectif(ex, i);
       for (let k = 1; k <= derniere; k++) {
         const v = b.v[i + "-" + k] || {};
         const d = k === derniere ? (b.d[i] || {}) : {};
-        const id = [date, s.l, ex.e, k].join("|");
+        const id = [date, s.l, eff, k].join("|");
         if (E.series[id] && E.series[id].env && !Object.values(v).some(Boolean)) continue;
-        const neuf = { date, seance: s.l, exo: ex.e, n: k, cG: nombre(v.cG), rG: nombre(v.rG), cD: nombre(v.cD), rD: nombre(v.rD),
+        const neuf = { date, seance: s.l, exo: eff, n: k, cG: nombre(v.cG), rG: nombre(v.rG), cD: nombre(v.cD), rD: nombre(v.rD),
           rpe: nombre(d.rpe), douleur: d.douleur || "", ou: (d.ou || "").trim(), com: (d.com || "").trim(), env: false };
+        if (eff !== ex.e) neuf.remplace = ex.e;
         const ancien = E.series[id];
         if (ancien && ancien.env && JSON.stringify(Object.assign({}, ancien, { env: false })) === JSON.stringify(neuf)) continue;
         E.series[id] = neuf; n++;
