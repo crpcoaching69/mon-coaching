@@ -299,7 +299,16 @@ function derniereFois(exo, avant) {     // saisies du téléphone plus récentes
 }
 
 // ------------------------------------------------------------------ exercices équivalents (remplacement)
-function exos() { return Object.assign({}, window.BASE_EXOS || {}, P.xo || {}); }  // [groupe, muscles, matériel, type, unilatéral]
+function exos() { return Object.assign({}, window.BASE_EXOS || {}, P.xo || {}); }  // [groupe, muscles, matériel, type, unilatéral, vidéo]
+// Vidéo de démonstration : lien du Programme (exercice prévu), sinon onglet Exercices / base commune,
+// sinon bouton de recherche YouTube (le coaché choisit lui-même une vidéo).
+function lienVideo(ex, eff) {
+  const v = (eff === ex.e && ex.v) || (exos()[eff] || [])[5] || "";
+  const a = { target: "_blank", rel: "noopener noreferrer", classe: "petit" };
+  if (/^https:\/\//.test(v)) return h("a", Object.assign({ href: v }, a), "▶ Voir la vidéo");
+  return h("a", Object.assign({ href: "https://www.youtube.com/results?search_query=" +
+    encodeURIComponent(eff + " exercice exécution") }, a), "🔎 Chercher une vidéo");
+}
 function equivalents(ex) {
   // même groupe musculaire ; d'abord ceux qui travaillent les mêmes muscles, puis même type (poly / isolation),
   // puis un autre matériel (si la machine est prise, on cherche plutôt autre chose)
@@ -551,7 +560,8 @@ function pageSeance(l, date) {
       h("div", { classe: "remplace" }, s.perso ? "" : "Exercice ajouté (hors programme) ",
         h("button", { classe: "lien", onclick: () => retirerAjout(i) }, "retirer")),
       infoEff ? h("div", { classe: "petit" }, infoEff[0] + " · " + infoEff[2] + (uni ? " · un côté à la fois" : "")) : null,
-      der ? h("div", { classe: "derniere" }, "Dernière fois (" + der[0] + ") : " + der[1]) : null,
+      lienVideo(ex, eff),
+      der ?h("div", { classe: "derniere" }, "Dernière fois (" + der[0] + ") : " + der[1]) : null,
       lignes,
       h("div", { classe: "ligne" },
         h("button", { classe: "b2", onclick: () => { b.nb[i] = nb + 1; garder(); dessiner(i); } }, "+ série")),
@@ -564,7 +574,7 @@ function pageSeance(l, date) {
       prevu ? h("div", { classe: "prevu" }, (remplace ? "Prévu pour l'exercice d'origine : " : "Prévu : ") + prevu) : null,
       (ex.p || ex.t) ? h("div", { classe: "petit" }, [ex.p ? "Repos " + ex.p : "", ex.t ? "Tempo " + ex.t : ""].filter(Boolean).join(" · ")) : null,
       ex.k ? h("div", { classe: "consigne" }, ex.k) : null,
-      ex.v ? h("a", { href: ex.v, target: "_blank", rel: "noopener noreferrer", classe: "petit" }, "▶ Voir la vidéo") : null,
+      lienVideo(ex, eff),
       der ? h("div", { classe: "derniere" }, "Dernière fois (" + der[0] + ") : " + der[1]) : null,
       lignes,
       h("div", { classe: "ligne" },
@@ -601,7 +611,7 @@ function pageSeance(l, date) {
         const der = derniereFois(eff, b.date), prevu = textePrevu(ex).replace(/^\d+\s*×\s*/, "");
         return h("div", { classe: "tour-exo" }, h("div", { classe: "nom" }, (k + 1) + ". " + eff + (prevu ? " · " + prevu : "")),
           ex.k ? h("div", { classe: "consigne" }, ex.k) : null,
-          ex.v ? h("a", { href: ex.v, target: "_blank", rel: "noopener noreferrer", classe: "petit" }, "▶ Voir la vidéo") : null,
+          lienVideo(ex, eff),
           der ? h("div", { classe: "derniere" }, "Dernière fois (" + der[0] + ") : " + der[1]) : null);
       }));
     const tours = [];
