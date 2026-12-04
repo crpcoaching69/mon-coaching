@@ -1,6 +1,6 @@
 // Garde l'appli sur le téléphone pour qu'elle s'ouvre même sans réseau (salle de sport en sous-sol…).
 // Réseau d'abord (pour avoir la dernière version), copie gardée sinon. Aucune donnée personnelle ici.
-const CACHE = "coaching-v7";
+const CACHE = "coaching-v8";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(
   ["./", "./index.html", "./aliments.js", "./exercices.js", "./manifest.json", "./icone-192.png", "./icone-180.png"]))); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys()

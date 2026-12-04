@@ -816,6 +816,24 @@ function pageDiete() {
   });
 
   const j = E.jours[date] || {};
+  // 04/12/2026 : hydratation (objectif Profil C43 et consignes « Hydratation et compléments » envoyés par le coach)
+  const eauObj = nombre((P.eau || {}).l), eauTxt = (P.eau || {}).t || "";
+  const bu = j.eau || 0;
+  const ajouterEau = (l) => { majJour(date, "eau", Math.max(0, Math.round((bu + l) * 100) / 100) || null); garder(); };
+  const champEau = h("input", { classe: "n", type: "text", inputmode: "decimal", value: fr(j.eau), placeholder: "L", "aria-label": "Eau bue en litres",
+    oninput: (e) => majJour(date, "eau", nombre(e.target.value)), onchange: () => garder() });
+  const carteEau = h("div", { classe: "carte" },
+    h("div", { classe: "jauge", style: "margin-top:0" },
+      h("div", { classe: "ligne", style: "justify-content:space-between" }, h("b", {}, "💧 Hydratation"),
+        h("b", {}, fr(Math.round(bu * 100) / 100) + (eauObj ? " / " + fr(eauObj) : "") + " L")),
+      eauObj ? h("div", { classe: "barre" }, h("div", { style: "width:" + Math.min(100, bu / eauObj * 100) + "%;background:#3B8ED8" })) : null,
+      eauObj && bu >= eauObj ? h("div", { classe: "petit ok" }, "Objectif atteint ✓") : null),
+    h("div", { classe: "ligne" },
+      h("button", { classe: "b2", onclick: () => ajouterEau(0.25) }, "+ 1 verre (25 cl)"),
+      h("button", { classe: "b2", onclick: () => ajouterEau(0.5) }, "+ 1 bouteille (50 cl)"),
+      bu > 0 ? h("button", { classe: "b2", "aria-label": "Retirer 25 cl", onclick: () => ajouterEau(-0.25) }, "− 25 cl") : null),
+    h("div", { classe: "ligne", style: "margin-top:6px" }, h("span", { classe: "petit" }, "Ou total de la journée :"), champEau, h("span", { classe: "petit" }, "L")),
+    eauTxt ? h("div", { classe: "consigne" }, eauTxt) : null);
   remplir($("#page"),
     h("div", { classe: "carte" },
       h("div", { classe: "ligne", style: "justify-content:space-between" }, h("span", {}, "Jour"),
@@ -827,6 +845,7 @@ function pageDiete() {
       jauge("Glucides", tot[2], obj[2], "g"), jauge("Lipides", tot[3], obj[3], "g"),
       inconnus ? h("div", { classe: "petit attente" }, inconnus + " aliment(s) sans valeurs : total incomplet") : null,
       !aPlan ? h("div", { classe: "petit" }, "Votre coach n'a pas encore fait de plan : notez simplement ce que vous mangez.") : null),
+    carteEau,
     repasCartes,
     h("h2", {}, "Bilan de la journée"),
     h("div", { classe: "carte" },
@@ -838,8 +857,6 @@ function pageDiete() {
         oninput: (e) => majJour(date, "sommeil", nombre(e.target.value)) }),
         choix(["1", "2", "3", "4", "5"], j.qualite, (v) => majJour(date, "qualite", nombre(v)))),
       h("label", { classe: "l" }, "Digestion"), choix(["Bonne", "Moyenne", "Difficile"], j.digestion, (v) => majJour(date, "digestion", v)),
-      h("label", { classe: "l" }, "Eau bue (litres)"),
-      h("input", { classe: "n", type: "text", inputmode: "decimal", value: fr(j.eau), placeholder: "L", oninput: (e) => majJour(date, "eau", nombre(e.target.value)) }),
       h("label", { classe: "l" }, "Écarts, commentaire pour le coach"),
       h("textarea", { oninput: (e) => majJour(date, "com", e.target.value.trim()) }, j.com || ""),
       h("div", { classe: "petit" }, "Enregistré automatiquement.")));
