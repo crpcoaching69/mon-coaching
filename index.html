@@ -77,6 +77,11 @@ a { color:var(--bleu2); }
 .resultat { text-align:left; font:inherit; border:1px solid var(--ligne); background:#fff; border-radius:8px; padding:9px 10px; }
 .remplace { font-size:13px; color:var(--orange); }
 .ajout { margin-top:8px; padding-top:8px; border-top:1px solid var(--ligne); }
+.tour-exo { border-top:1px solid var(--ligne); padding:8px 0 4px; }
+.tour-exo:first-of-type { border-top:0; }
+.tour-exo .nom { font-weight:600; }
+.serie .autre input.n { width:64px; }
+.tour-titre { display:flex; justify-content:space-between; align-items:center; }
 </style>
 </head>
 <body>
@@ -265,6 +270,13 @@ function chargePrevue(ex, i) {           // « 140/140/110 » → une charge par
   const n = nombres(parts[Math.min(i, parts.length - 1)]);
   return n.length ? n[0] : null;
 }
+function lestPrevu(ex) {                // « +10 », « élastique −15 kg » → 10, −15
+  const t = sansAccent(ex.c || "").replace(/−/g, "-");
+  const m = t.match(/(-?)\s*(\d+(?:[.,]\d+)?)/);
+  if (!m) return null;
+  const x = nombre(m[2]);
+  return m[1] === "-" || /elastique|assist/.test(t) ? -x : x;
+}
 function repsPrevues(ex, i) { const parts = String(ex.r || "").split("/"); const n = nombres(parts[Math.min(i, parts.length - 1)]); return n.length ? Math.max(...n) : null; }
 function textePrevu(ex) {
   const p = [];
@@ -278,9 +290,7 @@ function derniereFois(exo, avant) {     // saisies du téléphone plus récentes
   const locales = Object.values(E.series).filter((x) => x.exo === exo && x.date < avant);
   if (locales.length) {
     const d = locales.map((x) => x.date).sort().pop();
-    const txt = locales.filter((x) => x.date === d).sort((a, b) => a.n - b.n).map((x) =>
-      x.cD !== null || x.rD !== null ? "G " + fr(x.cG) + "×" + fr(x.rG) + " / D " + fr(x.cD) + "×" + fr(x.rD)
-        : x.cG !== null ? fr(x.cG) + "×" + fr(x.rG) : fr(x.rG) + " rép").join(" · ");
+    const txt = locales.filter((x) => x.date === d).sort((a, b) => a.n - b.n).map(texteSerie).join(" · ");
     const dFr = d.slice(8, 10) + "/" + d.slice(5, 7);
     const ex = (P.der || {})[exo];
     if (!ex || d.slice(0, 10) >= P.date) return [dFr, txt];
@@ -309,7 +319,80 @@ function exercicesSeance(s, b) {
     f: "", r: "", c: "", ajout: true })));
 }
 
-// brouillon : { date, v: { "i-n": {cG,rG,cD,rD} }, d: { i: {rpe,douleur,ou,com} }, nb: { i: n }, r: {complete,duree,rpe,energie,com},
+// ------------------------------------------------------------------ façon de noter un exercice (04/12/2026)
+// mode : Charge (kg × quantité), Poids du corps (quantité), Lesté / assisté (quantité + lest ±kg), Temps (durée),
+// Cardio (durée, distance, calories). Choisi par le coach (colonne Saisie du Programme : ex.y), sinon déduit de la base
+// d'exercices et de l'unité écrite dans les répétitions (« 30 s », « 20 min », « 250 m », « 15 cal »).
+const SANS_CHARGE = /^(poids du corps|aucun|banc|barre de traction|barres paralleles|barre basse|box|marche|plan incline|coussin)/;
+function uniteDe(txt) {
+  const t = sansAccent(txt || "");
+  if (/\d\s*(cal|kcal)\b/.test(t)) return "cal";
+  if (/\d\s*km\b/.test(t)) return "km";
+  if (/\d\s*m\b/.test(t) || /\d\s*metres?\b/.test(t)) return "m";
+  if (/\d\s*(min|mn)\b|\d\s*'/.test(t)) return "min";
+  if (/\d\s*(s|sec|secondes?)\b|\d\s*"/.test(t)) return "s";
+  return "rep";
+}
+function saisieDe(ex, nom) {
+  const info = exos()[nom || ex.e] || [];
+  const type = info[3] || "", mat = sansAccent(info[2] || "");
+  let unite = uniteDe(ex.r);
+  let mode = nom && nom !== ex.e ? "" : (ex.y || "");
+  if (!mode) {
+    if (type === "Cardio") mode = "Cardio";
+    else if (unite === "s" || unite === "min" || type === "Isométrique") mode = "Temps";
+    else if (/lest|elastique ou machine/.test(mat) || (SANS_CHARGE.test(mat) && /traction|dips/i.test(sansAccent(nom || ex.e)) && !/australienne|banc/i.test(sansAccent(nom || ex.e)))) mode = "Lesté / assisté";
+    else if (SANS_CHARGE.test(mat) && !nombres(ex.c).length) mode = "Poids du corps";
+    else mode = "Charge";
+  }
+  if (mode === "Temps" && unite !== "min") unite = "s";
+  if (mode === "Cardio" && unite === "rep") unite = "min";
+  return { mode, unite, charge: mode === "Charge" ? "kg" : mode === "Lesté / assisté" ? "lest" : "" };
+}
+const CLE_UNITE = { rep: "rG", s: "t", min: "t", m: "d", km: "d", cal: "k" };
+const LIB_UNITE = { rep: "rép", s: "s", min: "min", m: "m", km: "km", cal: "cal" };
+// champs d'une série : liste de lignes (côté G / D éventuel), chaque ligne = [[clé, libellé], …]
+function champsSerie(sa, uni) {
+  const q = [CLE_UNITE[sa.unite], LIB_UNITE[sa.unite]];
+  if (sa.mode === "Cardio" && sa.unite !== "s") {      // en secondes (mountain climbers 30 s) : la durée suffit
+    const autres = [["t", sa.unite === "s" ? "s" : "min"], ["d", sa.unite === "km" ? "km" : "m"], ["k", "cal"]].filter((c) => c[0] !== q[0]);
+    return [{ cote: "", champs: [q].concat(autres) }];
+  }
+  if (sa.mode === "Temps" || sa.mode === "Cardio") return [{ cote: "", champs: [q] }];
+  if (sa.mode === "Lesté / assisté") return [{ cote: "", champs: [q, ["cG", "lest kg"]] }];
+  const kg = sa.mode === "Charge";
+  if (uni && sa.unite === "rep") return [{ cote: "G", champs: (kg ? [["cG", "kg"]] : []).concat([["rG", "rép"]]) },
+                                         { cote: "D", champs: (kg ? [["cD", "kg"]] : []).concat([["rD", "rép"]]) }];
+  return [{ cote: "", champs: (kg ? [["cG", "kg"]] : []).concat([q]) }];
+}
+// durée tapée (« 45 », « 1:30 », « 12,5 ») → secondes, selon l'unité de l'exercice ; et l'inverse pour l'afficher
+function lireDuree(txt, unite) {
+  const s = String(txt || "").trim();
+  if (!s) return null;
+  const m = s.match(/^(\d+)\s*[:']\s*(\d{1,2})$/);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  const x = nombre(s);
+  return x === null ? null : Math.round(x * (unite === "min" ? 60 : 1));
+}
+function texteDuree(sec, unite) {
+  if (sec === null || sec === undefined) return "";
+  if (unite === "min") return sec % 60 ? Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0") : String(sec / 60);
+  return String(sec);
+}
+const fmtDuree = (sec) => sec >= 60 ? Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0") : sec + " s";
+function texteSerie(x) {                     // une série notée, pour « Dernière fois »
+  const m = [];
+  if (x.t) m.push(fmtDuree(x.t));
+  if (x.dist) m.push(fr(x.dist) + " m");
+  if (x.cal) m.push(fr(x.cal) + " cal");
+  let t;
+  if (x.cD !== null && x.cD !== undefined || x.rD !== null && x.rD !== undefined) t = "G " + fr(x.cG) + "×" + fr(x.rG) + " / D " + fr(x.cD) + "×" + fr(x.rD);
+  else if (x.rG !== null && x.rG !== undefined) t = x.cG !== null && x.cG !== undefined ? fr(x.cG) + "×" + fr(x.rG) : fr(x.rG) + " rép";
+  else { t = [x.cG !== null && x.cG !== undefined ? fr(x.cG) + " kg" : ""].concat(m).filter(Boolean).join(", "); m.length = 0; }
+  return m.length ? t + " (" + m.join(" ") + ")" : t;
+}
+
+// brouillon : { date, v: { "i-n": {cG,rG,cD,rD, t: durée tapée, d: distance, k: calories} }, d: { i: {rpe,douleur,ou,com} }, nb: { i: n }, r: {complete,duree,rpe,energie,com},
 //   remp: { i: exercice de remplacement }, sup: [exercices ajoutés] }
 function brouillonDepuisSaisies(l, date) {
   const b = { date, v: {}, d: {}, nb: {}, r: {}, remp: {}, sup: [] };
@@ -322,13 +405,16 @@ function brouillonDepuisSaisies(l, date) {
   exercicesSeance(s, b).forEach((ex, i) => {
     for (const x of Object.values(E.series)) if (x.date === date && x.seance === l && (x.exo === ex.e || x.remplace === ex.e)) {
       if (x.remplace) b.remp[i] = x.exo;
-      b.v[i + "-" + x.n] = { cG: fr(x.cG), rG: fr(x.rG), cD: fr(x.cD), rD: fr(x.rD) };
+      const sa = saisieDe(ex, x.exo);
+      b.v[i + "-" + x.n] = { cG: fr(x.cG), rG: fr(x.rG), cD: fr(x.cD), rD: fr(x.rD), t: texteDuree(x.t, sa.unite),
+        d: x.dist ? fr(sa.unite === "km" ? x.dist / 1000 : x.dist) : "", k: fr(x.cal) };
       b.nb[i] = Math.max(b.nb[i] || 0, x.n);
       if (x.rpe || x.douleur || x.ou || x.com) b.d[i] = { rpe: x.rpe || "", douleur: x.douleur || "", ou: x.ou || "", com: x.com || "" };
     }
   });
   const r = E.seances[date + "|" + l];
-  if (r) b.r = { complete: r.complete || "", duree: fr(r.duree), rpe: r.rpe || "", energie: r.energie || "", com: r.com || "" };
+  if (r) b.r = { complete: r.complete || "", duree: fr(r.duree), rpe: r.rpe || "", energie: r.energie || "", com: r.com || "",
+    chrono: r.chrono || "", tours: fr(r.tours) };
   return b;
 }
 
@@ -353,11 +439,32 @@ function pageSeance(l, date) {
     garder();
   } });
 
+  // lignes de saisie d'une série (selon la façon de noter l'exercice) ; num = « S1 » ou nom court en circuit
+  function lignesSerie(i, n, sa, uni, num) {
+    return champsSerie(sa, uni).map((l, j) => h("div", { classe: "serie" }, h("span", { classe: "num" }, j === 0 ? num : ""),
+      l.cote ? h("span", { classe: "cote" }, l.cote) : null,
+      l.champs.map(([k, lib], m) => h("span", { classe: m > 0 && sa.mode === "Cardio" ? "autre" : "" }, champ(i, n, k, lib)))));
+  }
+  // « comme prévu » pour une série : charge (ou lest) et quantité du programme, sans écraser ce qui est déjà noté
+  function commePrevu(ex, i, n, sa, uni, remplace) {
+    const v = b.v[i + "-" + n] = b.v[i + "-" + n] || {};
+    const c = remplace ? null : chargePrevue(ex, n - 1), r = repsPrevues(ex, n - 1);  // autre exercice : charge à choisir
+    const lest = remplace ? null : lestPrevu(ex);
+    const qte = [CLE_UNITE[sa.unite]].concat(uni && sa.unite === "rep" ? ["rD"] : []);
+    for (const l of champsSerie(sa, uni)) for (const [k] of l.champs) {
+      if (v[k]) continue;
+      if ((k === "cG" || k === "cD") && sa.charge === "kg" && c !== null) v[k] = fr(c);
+      else if (k === "cG" && sa.charge === "lest" && lest !== null) v[k] = fr(lest);
+      else if (qte.includes(k) && r !== null) v[k] = fr(r);
+    }
+  }
+
   function champ(i, n, k, unite) {
     const cleV = i + "-" + n;
     const val = (b.v[cleV] || {})[k] || "";
-    return h("label", { classe: "champ" }, h("input", { classe: "n" + (val ? " rempli" : ""), type: "text", inputmode: "decimal",
-      value: val, placeholder: "–", "aria-label": unite + " série " + n, oninput: (e) => {
+    return h("label", { classe: "champ" }, h("input", { classe: "n" + (val ? " rempli" : ""), type: "text",
+      inputmode: unite === "lest kg" ? "text" : "decimal",
+      value: val, placeholder: unite === "lest kg" ? "±" : "–", "aria-label": unite + " série " + n, oninput: (e) => {
         b.v[cleV] = Object.assign(b.v[cleV] || {}, { [k]: e.target.value.trim() });
         e.target.classList.toggle("rempli", !!e.target.value.trim()); garder();
       } }), h("span", {}, unite));
@@ -432,15 +539,9 @@ function pageSeance(l, date) {
     const infoEff = exos()[eff];
     const uni = remplace ? !!infoEff && infoEff[4] === "Oui" : (ex.u || "").toLowerCase() === "oui";
     const nb = Math.max(b.nb[i] || 0, nbSeries(ex));
+    const sa = saisieDe(ex, eff);
     const lignes = [];
-    for (let n = 1; n <= nb; n++) {
-      if (uni) {
-        lignes.push(h("div", { classe: "serie" }, h("span", { classe: "num" }, "S" + n), h("span", { classe: "cote" }, "G"), champ(i, n, "cG", "kg"), champ(i, n, "rG", "rép")));
-        lignes.push(h("div", { classe: "serie" }, h("span", { classe: "num" }), h("span", { classe: "cote" }, "D"), champ(i, n, "cD", "kg"), champ(i, n, "rD", "rép")));
-      } else {
-        lignes.push(h("div", { classe: "serie" }, h("span", { classe: "num" }, "S" + n), champ(i, n, "cG", "kg"), champ(i, n, "rG", "rép")));
-      }
-    }
+    for (let n = 1; n <= nb; n++) lignes.push(...lignesSerie(i, n, sa, uni, "S" + n));
     const det = b.d[i] || {};
     const majDet = (k, v) => { b.d[i] = Object.assign(b.d[i] || {}, { [k]: v }); garder(); };
     const der = derniereFois(eff, b.date);
@@ -468,14 +569,7 @@ function pageSeance(l, date) {
       lignes,
       h("div", { classe: "ligne" },
         h("button", { classe: "b2", onclick: () => {
-          for (let n = 1; n <= nb; n++) {
-            const v = b.v[i + "-" + n] = b.v[i + "-" + n] || {};
-            const c = remplace ? null : chargePrevue(ex, n - 1), r = repsPrevues(ex, n - 1);  // autre exercice : charge à choisir
-            for (const [kc, kr] of uni ? [["cG", "rG"], ["cD", "rD"]] : [["cG", "rG"]]) {
-              if (!v[kc] && c !== null) v[kc] = fr(c);
-              if (!v[kr] && r !== null) v[kr] = fr(r);
-            }
-          }
+          for (let n = 1; n <= nb; n++) commePrevu(ex, i, n, sa, uni, remplace);
           garder(); dessiner(i);
         } }, "✓ Comme prévu"),
         h("button", { classe: "b2", onclick: () => { b.nb[i] = nb + 1; garder(); dessiner(i); } }, "+ série"),
@@ -496,17 +590,58 @@ function pageSeance(l, date) {
       h("textarea", { oninput: (e) => majDet("com", e.target.value) }, det.com || ""));
   }
 
+  function vueCircuit(circuit) {
+    const infos = circuit.map(([ex, i]) => {
+      const eff = effectif(ex, i), sa = saisieDe(ex, eff);
+      return { ex, i, eff, sa, uni: (ex.u || "").toLowerCase() === "oui" && sa.unite === "rep" };
+    });
+    const reperes = h("div", { classe: "carte" },
+      h("div", { classe: "prevu" }, "Circuit : " + s.t + " tours"),
+      infos.map(({ ex, i, eff }, k) => {
+        const der = derniereFois(eff, b.date), prevu = textePrevu(ex).replace(/^\d+\s*×\s*/, "");
+        return h("div", { classe: "tour-exo" }, h("div", { classe: "nom" }, (k + 1) + ". " + eff + (prevu ? " · " + prevu : "")),
+          ex.k ? h("div", { classe: "consigne" }, ex.k) : null,
+          ex.v ? h("a", { href: ex.v, target: "_blank", rel: "noopener noreferrer", classe: "petit" }, "▶ Voir la vidéo") : null,
+          der ? h("div", { classe: "derniere" }, "Dernière fois (" + der[0] + ") : " + der[1]) : null);
+      }));
+    const tours = [];
+    for (let n = 1; n <= s.t; n++) {
+      tours.push(h("div", { classe: "carte" },
+        h("div", { classe: "tour-titre" }, h("h3", { style: "margin:0" }, "Tour " + n),
+          h("button", { classe: "b2", onclick: () => {
+            for (const x of infos) commePrevu(x.ex, x.i, n, x.sa, x.uni, x.eff !== x.ex.e);
+            garder(); dessiner(n);
+          } }, "✓ Tour comme prévu")),
+        infos.map(({ i, eff, sa, uni }, k) => h("div", { classe: "tour-exo" },
+          h("div", { classe: "nom" }, (k + 1) + ". " + eff), lignesSerie(i, n, sa, uni, "")))));
+    }
+    return [reperes, tours];
+  }
+
   function dessiner(garderExo) {
     const y = window.scrollY;
     const r = b.r;
     const majR = (k, v) => { r[k] = v; garder(); };
-    remplir($("#page"), 
+    // séance en circuit (coach : « Circuit : nb de tours ») : les exercices faits à chaque tour s'affichent tour par tour,
+    // les autres (cardio de fin, exercices ajoutés…) en cartes classiques après le circuit
+    const tous = exercicesSeance(s, b).map((ex, i) => [ex, i]);
+    const circuit = s.t ? tous.filter(([ex]) => !ex.ajout && nbSeries(ex) === s.t) : [];
+    const horsCircuit = tous.filter(([, i]) => !circuit.some((c) => c[1] === i));
+    remplir($("#page"),
       h("div", { classe: "carte ligne" }, h("span", {}, "Date de la séance"), champDate),
-      exercicesSeance(s, b).map(carteExo),
+      circuit.length ? vueCircuit(circuit) : null,
+      circuit.length && horsCircuit.length ? h("h2", {}, "Après le circuit") : null,
+      horsCircuit.map(([ex, i]) => carteExo(ex, i)),
       ajoutOuvert ? choixAjout() : h("button", { classe: "b2 grand", onclick: () => { ajoutOuvert = true; dessiner(0); } },
         "+ Ajouter un exercice"),
       h("h2", {}, "Fin de séance"),
       h("div", { classe: "carte" },
+        circuit.length ? [
+          h("label", { classe: "l" }, "Chrono total du circuit (minutes:secondes, ex. 18:45)"),
+          h("input", { classe: "n", type: "text", inputmode: "decimal", placeholder: "mm:ss", value: r.chrono || "",
+            oninput: (e) => majR("chrono", e.target.value) }),
+          h("label", { classe: "l" }, "Tours faits (sur " + s.t + ")"),
+          h("input", { classe: "n", type: "text", inputmode: "decimal", value: r.tours || "", oninput: (e) => majR("tours", e.target.value) })] : null,
         h("label", { classe: "l" }, "Séance faite en entier ?"), choix(["Oui", "Partiellement", "Non"], r.complete, (v) => majR("complete", v)),
         h("label", { classe: "l" }, "Durée (minutes)"),
         h("input", { classe: "n", type: "text", inputmode: "numeric", value: r.duree || "", oninput: (e) => majR("duree", e.target.value) }),
@@ -551,6 +686,11 @@ function pageSeance(l, date) {
         if (E.series[id] && E.series[id].env && !Object.values(v).some(Boolean)) continue;
         const neuf = { date, seance: s.l, exo: eff, n: k, cG: nombre(v.cG), rG: nombre(v.rG), cD: nombre(v.cD), rD: nombre(v.rD),
           rpe: nombre(d.rpe), douleur: d.douleur || "", ou: (d.ou || "").trim(), com: (d.com || "").trim(), env: false };
+        const sa = saisieDe(ex, eff);                 // durée (s), distance (m), calories : seulement si notées
+        const tt = lireDuree(v.t, sa.unite), dd = nombre(v.d), kk = nombre(v.k);
+        if (tt !== null) neuf.t = tt;
+        if (dd !== null) neuf.dist = sa.unite === "km" ? Math.round(dd * 1000) : dd;
+        if (kk !== null) neuf.cal = kk;
         if (eff !== ex.e) neuf.remplace = ex.e;
         if (ex.ajout && !s.perso) neuf.ajout = true;
         const ancien = E.series[id];
@@ -558,12 +698,15 @@ function pageSeance(l, date) {
         E.series[id] = neuf; n++;
       }
     });
-    const r = b.r, aRessenti = r.complete || r.duree || r.rpe || r.energie || (r.com || "").trim();
+    const r = b.r, aRessenti = r.complete || r.duree || r.rpe || r.energie || (r.com || "").trim() || r.chrono || r.tours;
     if (!n && !aRessenti) { toast("Rien à enregistrer : notez au moins une série."); return; }
     if (s.perso) E.perso[s.l] = b.sup.slice();   // la prochaine fois, la séance reprend ces exercices
     const idS = date + "|" + s.l;
     const neufS = { date, seance: s.l, complete: r.complete || (n ? "Oui" : ""), duree: nombre(r.duree), rpe: nombre(r.rpe),
       energie: nombre(r.energie), com: (r.com || "").trim(), env: false };
+    const chrono = lireDuree(r.chrono, "min");      // circuit : chrono total (« 18:45 » ou « 19 ») et tours faits
+    if (chrono !== null) neufS.chrono = Math.floor(chrono / 60) + ":" + String(chrono % 60).padStart(2, "0");
+    if (nombre(r.tours) !== null) neufS.tours = nombre(r.tours);
     const ancienS = E.seances[idS];
     if (!(ancienS && ancienS.env && JSON.stringify(Object.assign({}, ancienS, { env: false })) === JSON.stringify(neufS))) E.seances[idS] = neufS;
     delete E.brouillons[s.l];
