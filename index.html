@@ -792,9 +792,11 @@ function majJour(date, k, v) {
   const j = E.jours[date] = E.jours[date] || { date };
   j[k] = v; j.env = false; sauver();
 }
-function ajouterAliment(date, repas, aliment, q, etiq) {
+function ajouterAliment(date, repas, aliment, q, etiq, portion) {
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  // 12/12/2026 : portion = valeurs notées pour la portion entière (q = 100 pour que le calcul « pour 100 g » donne la portion)
   E.aliments[id] = { id, date, repas, aliment, q, etiq: etiq || null, com: "", env: false };
+  if (portion) E.aliments[id].portion = true;
   sauver();
 }
 
@@ -834,14 +836,15 @@ function pageDiete() {
       } }, "✓ Mangé comme prévu") : null,
       manges.length ? h("div", { style: "margin-top:8px" }, manges.map((a) => {
         const m = macros(a);
-        if (a.env) return h("div", { classe: "histo" }, h("span", {}, a.aliment + " · " + fr(a.q) + " g"),
+        if (a.env) return h("div", { classe: "histo" }, h("span", {}, a.aliment + " · " + (a.portion ? "1 portion" : fr(a.q) + " g")),
           h("span", { classe: "petit ok" }, (m ? Math.round(m[0]) + " kcal" : "?") + " · envoyé ✓"));
         return h("div", { classe: "histo", style: "align-items:center" },
           h("span", { style: "flex:1" }, a.aliment, h("div", { classe: "petit" }, m ? Math.round(m[0]) + " kcal" : "valeurs inconnues")),
           h("span", { classe: "ligne", style: "gap:4px;flex-wrap:nowrap" },
+            a.portion ? h("span", { classe: "petit" }, "1 portion") : [
             h("input", { classe: "n", style: "width:64px", type: "text", inputmode: "decimal", value: fr(a.q), "aria-label": "Quantité en grammes",
               onchange: (e) => { const n = nombre(e.target.value); if (n && n > 0) { a.q = n; sauver(); garder(); } else e.target.value = fr(a.q); } }),
-            h("span", { classe: "petit" }, "g"),
+            h("span", { classe: "petit" }, "g")],
             h("button", { classe: "b2", style: "padding:6px 9px", "aria-label": "Retirer " + a.aliment, onclick: () => {
               delete E.aliments[a.id]; sauver(); garder(); } }, "✕")));
       })) : null,
@@ -897,12 +900,13 @@ function pageDiete() {
 
 function formAjout(date, repas, garder) {
   const base = baseAliments(), noms = Object.keys(base);
-  let choisi = null, libre = false;
+  let choisi = null, libre = false, portion = true;
   const boite = h("div", { classe: "ajout" });
   const recherche = h("input", { type: "search", placeholder: "Chercher un aliment (ex. riz, poulet…)", style: "width:100%" });
   const resultats = h("div", { classe: "resultats" });
   const q = h("input", { classe: "n", type: "text", inputmode: "decimal", placeholder: "g" });
-  const etiq = ["kcal", "Protéines", "Glucides", "Lipides"].map((t) => h("input", { classe: "n", type: "text", inputmode: "decimal", placeholder: t }));
+  const etiq = [["kcal", "Calories"], ["Prot.", "Protéines en grammes"], ["Gluc.", "Glucides en grammes"], ["Lip.", "Lipides en grammes"]]
+    .map(([t, nom]) => h("input", { classe: "n", type: "text", inputmode: "decimal", placeholder: t, "aria-label": nom }));
   const zoneChoix = h("div", {});
   function majResultats() {
     const mots = sansAccent(recherche.value).split(/\s+/).filter(Boolean);
@@ -914,17 +918,29 @@ function formAjout(date, repas, garder) {
         "« " + recherche.value.trim() + " » n'est pas dans la liste") : null);
   }
   function dessinerChoix() {
+    const enPortion = libre && portion;
+    const valider = h("button", { classe: "b", onclick: () => {
+      const e = libre ? etiq.map((x) => nombre(x.value)) : null;
+      if (enPortion) {
+        if (e[0] === null || e[0] <= 0) { toast("Indiquez les calories de votre portion."); return; }
+        ajouterAliment(date, repas, choisi, 100, e, true);
+      } else {
+        const n = nombre(q.value);
+        if (!n || n <= 0) { toast("Indiquez la quantité en grammes."); return; }
+        ajouterAliment(date, repas, choisi, n, e && e.some((x) => x !== null) ? e : null);
+      }
+      ajoutOuvert = null; garder();
+    } }, "Ajouter");
     remplir(zoneChoix, choisi ? [
-      h("div", { classe: "petit", style: "margin-top:6px" }, libre ? "Aliment hors liste : recopiez si possible les valeurs pour 100 g de l'étiquette (sinon laissez vide)." : "Pesez cru les féculents, viandes, poissons et légumes."),
+      libre ? [h("div", { classe: "petit", style: "margin-top:6px" }, "Plat ou aliment hors liste : les valeurs que vous connaissez sont…"),
+        choix(["Pour ma portion", "Pour 100 g"], portion ? "Pour ma portion" : "Pour 100 g", (v) => { portion = v !== "Pour 100 g"; dessinerChoix(); }),
+        h("div", { classe: "petit", style: "margin-top:6px" }, enPortion
+          ? "Notez les calories de ce que vous avez mangé (le plat entier, la part…) et les protéines, glucides, lipides si vous les avez."
+          : "Recopiez si possible les valeurs pour 100 g de l'étiquette (sinon laissez vide), puis la quantité mangée.")]
+        : h("div", { classe: "petit", style: "margin-top:6px" }, "Pesez cru les féculents, viandes, poissons et légumes."),
       libre ? h("div", { classe: "ligne", style: "margin-top:6px" }, etiq) : null,
-      h("div", { classe: "ligne", style: "margin-top:8px" }, h("span", {}, "Quantité"), q, h("span", { classe: "petit" }, "g"),
-        h("button", { classe: "b", onclick: () => {
-          const n = nombre(q.value);
-          if (!n || n <= 0) { toast("Indiquez la quantité en grammes."); return; }
-          const e = libre ? etiq.map((x) => nombre(x.value)) : null;
-          ajouterAliment(date, repas, choisi, n, e && e.some((x) => x !== null) ? e : null);
-          ajoutOuvert = null; garder();
-        } }, "Ajouter"))] : []);
+      enPortion ? h("div", { classe: "ligne", style: "margin-top:8px" }, valider)
+        : h("div", { classe: "ligne", style: "margin-top:8px" }, h("span", {}, "Quantité"), q, h("span", { classe: "petit" }, "g"), valider)] : []);
   }
   recherche.addEventListener("input", () => { choisi = null; dessinerChoix(); majResultats(); });
   boite.append(recherche, resultats, zoneChoix,
