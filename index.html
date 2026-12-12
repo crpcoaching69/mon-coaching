@@ -38,6 +38,10 @@ nav .pastille { background:var(--orange); color:#fff; border-radius:9px; font-si
 .petit { font-size:13px; color:var(--gris); }
 h2 { font-size:15px; color:var(--bleu); margin:18px 4px 8px; text-transform:uppercase; letter-spacing:.03em; }
 .exo h3 { margin:0; font-size:17px; }
+.titre-exo { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.ordre { display:flex; gap:4px; flex-shrink:0; }
+.ordre button { font:inherit; font-size:13px; border:1px solid #CBD2DE; border-radius:8px; padding:5px 8px; background:#fff; color:var(--bleu2); }
+.deplace { font-size:13px; color:var(--gris); font-style:italic; }
 .prevu { margin:6px 0 2px; font-weight:600; color:var(--bleu2); }
 .consigne { font-size:14px; color:#374151; background:#FFF6E5; border-radius:8px; padding:6px 9px; margin:6px 0; }
 .derniere { font-size:13px; color:var(--gris); margin:4px 0 8px; }
@@ -489,6 +493,7 @@ function pageSeance(l, date) {
     const k = i - s.ex.length, total = s.ex.length + b.sup.length;
     if (k < 0) return;
     b.sup.splice(k, 1);
+    if (b.ordre) b.ordre = b.ordre.filter((j) => j !== i).map((j) => j > i ? j - 1 : j);
     for (const cle of Object.keys(b.v)) if (cle.startsWith(i + "-")) delete b.v[cle];
     delete b.d[i]; delete b.nb[i];
     for (let j = i + 1; j < total; j++) {
@@ -543,7 +548,31 @@ function pageSeance(l, date) {
       recherche, liste, h("button", { classe: "lien", onclick: () => { choixOuvert = null; dessiner(i); } }, "Annuler"));
   }
 
-  function carteExo(ex, i) {
+  // ordre des exercices (12/12/2026) : le coaché peut avancer / reculer un exercice si une machine est prise.
+  // b.ordre = numéros internes des exercices dans l'ordre choisi ; seulement pour cette séance (le brouillon est
+  // effacé à l'enregistrement), les séries restent attachées à leur exercice.
+  function ordonner(liste) {                    // liste de [ex, i] dans l'ordre du programme → ordre choisi
+    const o = (b.ordre || []).filter((i) => liste.some((x) => x[1] === i));
+    const reste = liste.filter((x) => !o.includes(x[1]));
+    return o.map((i) => liste.find((x) => x[1] === i)).concat(reste);
+  }
+  function deplacer(liste, i, sens) {           // liste = exercices affichés en cartes, dans l'ordre actuel
+    const ids = liste.map((x) => x[1]), p = ids.indexOf(i), q = p + sens;
+    if (p < 0 || q < 0 || q >= ids.length) return;
+    [ids[p], ids[q]] = [ids[q], ids[p]];
+    b.ordre = ids; garder(); dessiner(i);
+  }
+  function titreExo(eff, i, pl) {
+    const t = h("h3", {}, pl.num + ". " + eff);
+    if (!pl.liste || pl.liste.length < 2) return t;
+    const p = pl.liste.findIndex((x) => x[1] === i);
+    return h("div", { classe: "titre-exo" }, t, h("div", { classe: "ordre" },
+      p > 0 ? h("button", { type: "button", "aria-label": "Faire cet exercice plus tôt", onclick: () => deplacer(pl.liste, i, -1) }, "▲ Avancer") : null,
+      p < pl.liste.length - 1 ? h("button", { type: "button", "aria-label": "Faire cet exercice plus tard", onclick: () => deplacer(pl.liste, i, 1) }, "▼ Reculer") : null));
+  }
+
+  function carteExo(ex, i, pl) {
+    pl = pl || { num: i + 1 };
     const eff = effectif(ex, i), remplace = eff !== ex.e;
     const infoEff = exos()[eff];
     const uni = remplace ? !!infoEff && infoEff[4] === "Oui" : (ex.u || "").toLowerCase() === "oui";
@@ -556,7 +585,7 @@ function pageSeance(l, date) {
     const der = derniereFois(eff, b.date);
     const prevu = remplace ? [ex.f, ex.r].filter(Boolean).join(" × ") : textePrevu(ex);
     if (ex.ajout) return h("div", { classe: "carte exo" },
-      h("h3", {}, (i + 1) + ". " + eff),
+      titreExo(eff, i, pl),
       h("div", { classe: "remplace" }, s.perso ? "" : "Exercice ajouté (hors programme) ",
         h("button", { classe: "lien", onclick: () => retirerAjout(i) }, "retirer")),
       infoEff ? h("div", { classe: "petit" }, infoEff[0] + " · " + infoEff[2] + (uni ? " · un côté à la fois" : "")) : null,
@@ -567,7 +596,8 @@ function pageSeance(l, date) {
         h("button", { classe: "b2", onclick: () => { b.nb[i] = nb + 1; garder(); dessiner(i); } }, "+ série")),
       detailsExo(i, det, majDet));
     return h("div", { classe: "carte exo" },
-      h("h3", {}, (i + 1) + ". " + eff),
+      titreExo(eff, i, pl),
+      pl.prevuNum && pl.prevuNum !== pl.num ? h("div", { classe: "deplace" }, "Prévu en n° " + pl.prevuNum) : null,
       remplace ? h("div", { classe: "remplace" }, "À la place de « " + ex.e + " » ",
         h("button", { classe: "lien", onclick: () => changerExo(i, null) }, "revenir à l'exercice prévu")) : null,
       (remplace ? (infoEff || [])[0] : ex.g) ? h("div", { classe: "petit" }, (remplace ? infoEff[0] + " · " + infoEff[2] : ex.g) + (uni ? " · un côté à la fois" : "")) : null,
@@ -636,12 +666,15 @@ function pageSeance(l, date) {
     // les autres (cardio de fin, exercices ajoutés…) en cartes classiques après le circuit
     const tous = exercicesSeance(s, b).map((ex, i) => [ex, i]);
     const circuit = s.t ? tous.filter(([ex]) => !ex.ajout && nbSeries(ex) === s.t) : [];
-    const horsCircuit = tous.filter(([, i]) => !circuit.some((c) => c[1] === i));
+    const horsCircuitPrevu = tous.filter(([, i]) => !circuit.some((c) => c[1] === i));
+    const horsCircuit = ordonner(horsCircuitPrevu);
+    const debut = circuit.length;                 // numéros des cartes : à la suite du circuit
     remplir($("#page"),
       h("div", { classe: "carte ligne" }, h("span", {}, "Date de la séance"), champDate),
       circuit.length ? vueCircuit(circuit) : null,
       circuit.length && horsCircuit.length ? h("h2", {}, "Après le circuit") : null,
-      horsCircuit.map(([ex, i]) => carteExo(ex, i)),
+      horsCircuit.map(([ex, i], p) => carteExo(ex, i, { num: debut + p + 1, liste: horsCircuit,
+        prevuNum: debut + horsCircuitPrevu.findIndex((x) => x[1] === i) + 1 })),
       ajoutOuvert ? choixAjout() : h("button", { classe: "b2 grand", onclick: () => { ajoutOuvert = true; dessiner(0); } },
         "+ Ajouter un exercice"),
       h("h2", {}, "Fin de séance"),
