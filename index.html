@@ -132,6 +132,21 @@ function extraireCode(texte) {   // accepte le lien seul ou tout le message reç
   const m = String(texte || "").match(/#([A-Za-z0-9_-]{20,})/);
   return m ? m[1] : String(texte || "").trim();
 }
+// 14/12/2026 : le lien collé peut avoir été transformé en route (lien « protégé » d'Outlook où # devient %23,
+// lien coupé par un retour à la ligne ou des espaces) : on essaie plusieurs lectures, la première qui marche gagne
+function codesPossibles(texte) {
+  const t = String(texte || "").replace(/%23/gi, "#");
+  const colle = t.replace(/[\s​-‍﻿]+/g, "");
+  const liste = [extraireCode(texte), extraireCode(t), extraireCode(colle)];
+  for (const x of [t, colle]) { const n = x.match(/[A-Za-z0-9_-]{200,}/g); if (n) liste.push(...n); }
+  return [...new Set(liste.filter(Boolean))];
+}
+async function lireLienTexte(texte) {
+  for (const code of codesPossibles(texte)) {
+    try { const recu = await lireLien(code); if (recu && recu.id) return recu; } catch (e) { /* lecture suivante */ }
+  }
+  throw new Error("lien non reconnu");
+}
 async function lireLien(code) {
   const b64 = code.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((code.length + 3) % 4);
   const octets = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -165,9 +180,8 @@ function afficherErreur(msg) {
   remplir($("#page"), h("div", { classe: "carte" }, h("p", {}, msg), champ,
     h("button", { classe: "b grand", onclick: async () => {
       // l'appli installée sur l'écran d'accueil peut s'ouvrir sans le lien : on le colle une fois, il est gardé
-      const code = extraireCode(champ.value);
       try {
-        const recu = await lireLien(code);
+        const recu = await lireLienTexte(champ.value);
         localStorage.setItem("coaching:programme:" + recu.id, JSON.stringify(recu));
         localStorage.setItem("coaching:actuel", recu.id);
         history.replaceState(null, "", location.pathname);
@@ -257,9 +271,8 @@ function pageSeances() {
 }
 
 async function nouveauLien(texte) {
-  const code = extraireCode(texte);
   let recu;
-  try { recu = await lireLien(code); } catch (e) { toast("Ce lien n'est pas reconnu : copiez-le en entier, puis recommencez."); return; }
+  try { recu = await lireLienTexte(texte); } catch (e) { toast("Ce lien n'est pas reconnu : copiez-le en entier, puis recommencez."); return; }
   if (recu.id !== P.id) { toast("Ce lien est celui de " + recu.pre + " " + recu.nom + ", pas le vôtre."); return; }
   if (recu.date < P.date) { toast("Ce lien est plus ancien que votre programme actuel : rien changé."); return; }
   localStorage.setItem("coaching:programme:" + recu.id, JSON.stringify(recu));
